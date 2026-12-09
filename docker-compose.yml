@@ -1,5 +1,16 @@
 name: flagship
 
+# Run everything with one command: docker compose up --build
+# Needs a .env file with JWT_SECRET set (copy .env.example first).
+# Then open the dashboard at http://localhost:5173 and the demo at http://localhost:5174.
+
+x-server-env: &server-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-flagship}:${POSTGRES_PASSWORD:-flagship_dev_password}@postgres:5432/${POSTGRES_DB:-flagship}
+  REDIS_URL: redis://redis:6379
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env before running docker compose}
+  ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
+  REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -32,6 +43,70 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Runs once and exits: creates or updates the database tables. The API and worker wait for it.
+  migrate:
+    build: ./server
+    command: ["node", "scripts/migrate.js"]
+    restart: "no"
+    environment: *server-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    environment:
+      <<: *server-env
+      PORT: 4000
+      # The dashboard's nginx is one proxy hop in front of the API, so rate limits see the real client address.
+      TRUST_PROXY: 1
+    ports:
+      - "4000:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Background jobs: scheduled changes, evaluation counts and token cleanup.
+  worker:
+    build: ./server
+    command: ["node", "src/workers/index.js"]
+    restart: unless-stopped
+    environment: *server-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # The dashboard: http://localhost:5173
+  web:
+    build: ./client
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+  # The demo site that uses the SDK: http://localhost:5174
+  demo:
+    build:
+      context: .
+      dockerfile: demo-app/Dockerfile
+      args:
+        # The browser calls the API directly, so this is the address the browser uses.
+        VITE_FLAGSHIP_URL: http://localhost:4000
+    restart: unless-stopped
+    ports:
+      - "5174:80"
 
 volumes:
   postgres_data:

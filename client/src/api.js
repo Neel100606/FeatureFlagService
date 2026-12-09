@@ -41,13 +41,23 @@ export async function api(path, { method = 'GET', body } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body),
     })
 
-  let res = await send()
+  // A network failure (server stopped, no connection) makes fetch throw a browser error.
+  // Turn that into a message people can act on.
+  const sendOrExplain = async () => {
+    try {
+      return await send()
+    } catch {
+      throw new Error("Can't reach the server. Check your connection, then try again.")
+    }
+  }
+
+  let res = await sendOrExplain()
 
   // Access token expired: refresh once, then retry the original request.
   if (res.status === 401 && !NO_REFRESH.includes(path)) {
     try {
       await refreshSession()
-      res = await send()
+      res = await sendOrExplain()
     } catch {
       // Fall through: the 401 below is reported to the caller.
     }

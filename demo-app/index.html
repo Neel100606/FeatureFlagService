@@ -25,8 +25,23 @@
         within a few seconds, with no reload.
       </p>
 
+      <section id="setup" class="card" hidden>
+        <p><strong>Connect this page to a project.</strong></p>
+        <p class="muted">
+          In the dashboard, copy the <strong>dev</strong> SDK key of a project. Then create two flags in that project:
+          <code>new-checkout</code> (boolean) and <code>button-color</code> (multivariate, with variants
+          <code>control</code> and <code>blue</code>).
+        </p>
+        <form id="connect-form">
+          <input id="key" type="text" autocomplete="off" placeholder="Paste the dev SDK key"
+            style="width: 100%; box-sizing: border-box; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; font-family: ui-monospace, monospace;" />
+          <button type="submit" style="margin-top: 0.75rem; padding: 0.5rem 1rem; border: 0; border-radius: 0.5rem; background: #0f172a; color: #fff; cursor: pointer;">Connect</button>
+        </form>
+      </section>
+
       <section class="card">
         <p class="muted">Connection: <span id="status" class="pill">starting</span>
+          <button id="forget" type="button" hidden style="margin-left: 0.5rem; border: 0; background: none; color: #2563eb; cursor: pointer; font-size: 0.875rem;">Change key</button>
           <span id="updated" class="muted"></span></p>
         <p class="muted">User: <code id="user"></code></p>
       </section>
