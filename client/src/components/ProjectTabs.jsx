@@ -6,6 +6,7 @@ export default function ProjectTabs({ projectId }) {
     { to: `/projects/${projectId}`, label: 'Overview', end: true },
     { to: `/projects/${projectId}/flags`, label: 'Flags' },
     { to: `/projects/${projectId}/segments`, label: 'Segments' },
+    { to: `/projects/${projectId}/monitoring`, label: 'Monitoring' },
     { to: `/projects/${projectId}/audit`, label: 'Audit log' },
   ]
 

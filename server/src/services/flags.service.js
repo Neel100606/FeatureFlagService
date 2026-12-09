@@ -11,6 +11,12 @@ import { assertOwnedProject, projectEnvironmentIds } from "./projects.service.js
 // A project the caller doesn't own returns 404, the same as a project that doesn't exist.
 
 // Returns the project's environments, segments-free flag list, and every flag's state per environment.
+// The full state of one environment's flag. Every audit entry for a state change stores this,
+// so a rollback can restore exactly what the flag looked like after that change.
+export function stateSnapshot({ enabled, version, off_variant, rules, fallthrough }) {
+  return { enabled, version, offVariant: off_variant, rules, fallthrough };
+}
+
 export async function listFlags(ownerId, projectId) {
   const project = await assertOwnedProject(pool, ownerId, projectId);
 
@@ -176,7 +182,8 @@ export async function setFlagEnabled(ownerId, projectId, flagId, environmentId, 
     await assertOwnedProject(client, ownerId, projectId);
 
     const { rows: current } = await client.query(
-      `SELECT f.key, e.name AS environment_name, fs.enabled AS before_enabled
+      `SELECT f.key, e.name AS environment_name, fs.enabled AS before_enabled,
+              fs.version AS before_version, fs.off_variant, fs.rules, fs.fallthrough
          FROM flag_states fs
          JOIN flags f ON f.id = fs.flag_id
          JOIN environments e ON e.id = fs.environment_id
@@ -189,7 +196,7 @@ export async function setFlagEnabled(ownerId, projectId, flagId, environmentId, 
     const { rows } = await client.query(
       `UPDATE flag_states SET enabled = $1, version = version + 1, updated_at = now()
         WHERE flag_id = $2 AND environment_id = $3
-        RETURNING enabled, version`,
+        RETURNING enabled, version, off_variant, rules, fallthrough`,
       [enabled, flagId, environmentId]
     );
 
@@ -199,8 +206,14 @@ export async function setFlagEnabled(ownerId, projectId, flagId, environmentId, 
       action,
       flagKey: current[0].key,
       environmentName: current[0].environment_name,
-      before: { enabled: current[0].before_enabled },
-      after: { enabled },
+      before: stateSnapshot({
+        enabled: current[0].before_enabled,
+        version: current[0].before_version,
+        off_variant: current[0].off_variant,
+        rules: current[0].rules,
+        fallthrough: current[0].fallthrough,
+      }),
+      after: stateSnapshot(rows[0]),
     });
 
     return { state: { enabled: rows[0].enabled, version: rows[0].version }, environmentId };
@@ -218,7 +231,7 @@ export async function updateTargeting(ownerId, projectId, flagId, environmentId,
 
     const { rows: current } = await client.query(
       `SELECT f.key, f.variants, e.name AS environment_name,
-              fs.off_variant, fs.rules, fs.fallthrough
+              fs.enabled, fs.version AS before_version, fs.off_variant, fs.rules, fs.fallthrough
          FROM flag_states fs
          JOIN flags f ON f.id = fs.flag_id
          JOIN environments e ON e.id = fs.environment_id
@@ -234,8 +247,13 @@ export async function updateTargeting(ownerId, projectId, flagId, environmentId,
       segmentKeys: new Set(segmentRows.map((s) => s.key)),
     });
 
-    const before = { offVariant: current[0].off_variant, rules: current[0].rules, fallthrough: current[0].fallthrough };
-    const after = { offVariant: input.offVariant, rules: input.rules, fallthrough: input.fallthrough };
+    const before = stateSnapshot({
+      enabled: current[0].enabled,
+      version: current[0].before_version,
+      off_variant: current[0].off_variant,
+      rules: current[0].rules,
+      fallthrough: current[0].fallthrough,
+    });
 
     const { rows } = await client.query(
       `UPDATE flag_states
@@ -252,7 +270,7 @@ export async function updateTargeting(ownerId, projectId, flagId, environmentId,
       flagKey: current[0].key,
       environmentName: current[0].environment_name,
       before,
-      after,
+      after: stateSnapshot(rows[0]),
     });
 
     return { row: rows[0], environmentId };

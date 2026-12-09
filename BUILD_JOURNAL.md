@@ -610,4 +610,85 @@ produces a question that interviewers ask.
 - **Why is the kill switch separate from the toggle?** During an incident, a scheduled "turn on" must not undo the
   kill. The kill action cancels those schedules, and its own audit entry shows who did it and when.
 
+## Phase 6: Monitoring and rollback
+
+### What
+
+- **Full snapshots in the audit log.** Every change to a flag in an environment (on/off, scheduled change, kill, targeting)
+  now stores the whole state: enabled, version, off variant, rules and default split. Before, a toggle stored only `enabled`
+  and targeting stored only the rules, so there was nothing complete to go back to.
+- **Rollback.** `POST /api/projects/:id/audit/:auditId/rollback` sets an environment back to the state in that audit entry.
+  It checks that the restored rules still match the flag's variants and segments, bumps the version, invalidates the cache,
+  and records a `flag.rolled_back` entry that points to the entry it restored.
+- **Live monitoring.** The SDK's counts also go into 10-second Redis buckets (`evals:live:<env>:<start>`, expiring after 3
+  minutes). `GET /monitoring` adds the last six buckets to give evaluations per second per variant, and reads the saved
+  per-minute totals from PostgreSQL for the history.
+- **Dashboard.** A Monitoring tab (live rates and a 30-minute bar chart, updated every 5 seconds), and a Restore button on
+  audit entries that can be restored.
+
+### Why
+
+- **Store the whole state, not the diff.** A diff needs the previous state to be right, and it breaks if something
+  changes in between. A full snapshot can be restored without looking at anything else. The cost is a bit more
+  storage per entry, and that's small.
+- **Refuse entries that can't be restored exactly.** Entries from before Phase 6 hold only part of the state.
+  Restoring from them would guess at the rest, so the API returns 409 and the button doesn't appear.
+- **Check the rules again before restoring.** A rule can point to a segment or variant that has since been deleted.
+  Restoring such a rule would make the flag fail at check time, so the restore is refused with the reason.
+- **Rollback is itself audited.** It's a change like any other, so it appears in the log and can be restored too.
+- **Two sources for monitoring.** Live rates come from short Redis buckets, which are cheap to read and show the last
+  minute. History comes from PostgreSQL, which holds the minute totals the worker already writes.
+- **Polling, not sockets, for the dashboard.** The numbers change every few seconds at most, and a 5-second poll is
+  simpler than a new socket channel. Sockets can come later if the view needs to be faster.
+
+### Decisions
+
+| Decision | Alternatives considered | Reason |
+|---|---|---|
+| Full snapshot in every audit entry | Store diffs and rebuild | A full snapshot restores exactly, with no dependency on earlier entries |
+| Refuse legacy entries with 409 | Guess the missing fields | A guessed restore could silently change targeting |
+| Rollback writes a new audit entry | Rewind the audit log | The log stays a true history, and a rollback can itself be undone |
+| 10-second Redis buckets for live rates | One Redis key per second, or a time series | Few keys to read, and the write path stays one `HINCRBY` per check |
+| Poll every 5 seconds | WebSocket updates | Enough for this view, and no new realtime channel to secure |
+
+### Problems found and fixed while testing
+
+- **Legacy-entry test setup.** The first try to test a legacy entry failed on imports from the wrong folder. This was
+  in the test script, not the server. The script now loads the server's own packages.
+- **Two test-script mistakes.** A constant named `B` collided with another one, and the test used the wrong Node module
+  path. Both were fixed in the script.
+
+### Done when
+
+1. Each state change is stored in full, and the audit log shows a Restore button for it.
+2. Rollback restores an earlier version (checked: a toggle entry and a targeting entry, both restored exactly).
+3. Monitoring shows the live evaluation rate per variant (checked: a batch of 60 and 30 counts gave about 1 per second for
+   the "on" variant and 1.5 per second in total).
+
+### Verification performed
+
+- `npm test` in `server/`: 25 pass (22 from earlier phases plus 3 new tests for the rate calculation).
+- End-to-end script (10 checks): toggle and targeting entries hold the full state; rollback to each one restores it and
+  records `flag.rolled_back`; a legacy entry is refused with 409; another user gets 404; live rates show per-second
+  counts; the saved history appears within 25 seconds.
+- Client: lint shows the one known Phase 1 warning; the production build passes. In the browser, the Monitoring tab
+  renders with the environment picker, and the audit log shows Restore on the entries that can be restored.
+- Not clicked through in the browser: the confirm dialog and the Restore click. The same request was tested through the API.
+
+### Known gaps (planned for later)
+
+- Monitoring shows evaluations, not errors or latency. The SDK doesn't report those yet.
+- Rollback restores one environment at a time. A rollback across all environments isn't built.
+- Live buckets keep only three minutes, so the live view can't look further back than that.
+- The history bars show per-minute totals for 30 minutes. Longer ranges would need a coarser query.
+
+### Interview answers
+
+- **Why store the full state instead of the change?** A change can only be undone if you know what came before it. A full
+  snapshot restores exactly what was there, without knowing the history.
+- **How do you stop a rollback from breaking the flag?** The restored rules are checked against the current variants and
+  segments first. If something is missing, the rollback is refused and the reason is returned.
+- **Why not read the live counts from PostgreSQL?** The database gets one write per minute, which is fine for history
+  but too slow to show the last few seconds. The live numbers come from Redis buckets that are read on demand.
+
 <!-- Later phases are added below in the same format as Phase 0. -->

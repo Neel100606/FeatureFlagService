@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './AuthContext'
+import MonitoringPage from './pages/MonitoringPage'
 import AuditPage from './pages/AuditPage'
 import AuthPage from './pages/AuthPage'
 import FlagPage from './pages/FlagPage'
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/projects/:projectId/flags/:flagId" element={protectedRoute(<FlagPage />)} />
           <Route path="/projects/:projectId/segments" element={protectedRoute(<SegmentsPage />)} />
           <Route path="/projects/:projectId/audit" element={protectedRoute(<AuditPage />)} />
+          <Route path="/projects/:projectId/monitoring" element={protectedRoute(<MonitoringPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

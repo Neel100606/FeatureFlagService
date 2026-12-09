@@ -11,6 +11,11 @@ import { assertOwnedProject } from "./projects.service.js";
 // Anything counted during the move lands in a new hash, so no increment is lost.
 
 const PENDING = "evals:pending";
+
+// Live buckets: 10-second slices of recent counts, used for the per-second monitoring view.
+export const LIVE_BUCKET_MS = 10_000;
+const LIVE_TTL_SECONDS = 180;
+export const liveKey = (environmentId, bucketStart) => `evals:live:${environmentId}:${bucketStart}`;
 const FLUSHING = "evals:flushing:";
 const PROCESSING = "evals:processing:";
 
@@ -24,10 +29,13 @@ function currentMinute() {
 // API: add one batch from an SDK. `counts` is [{ flagKey, variant, count }], already validated.
 export async function recordEvaluations(environmentId, counts) {
   const minute = currentMinute();
+  const bucket = liveKey(environmentId, Math.floor(Date.now() / LIVE_BUCKET_MS) * LIVE_BUCKET_MS);
   const multi = redis.multi();
   for (const { flagKey, variant, count } of counts) {
     multi.hIncrBy(PENDING, fieldFor(environmentId, flagKey, variant, minute), count);
+    multi.hIncrBy(bucket, JSON.stringify([flagKey, variant]), count);
   }
+  multi.expire(bucket, LIVE_TTL_SECONDS);
   await multi.exec();
 }
 

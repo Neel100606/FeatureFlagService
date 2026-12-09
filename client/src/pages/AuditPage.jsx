@@ -8,7 +8,27 @@ const ACTION_LABELS = {
   'flag.created': 'Created flag',
   'flag.updated': 'Edited flag',
   'flag.toggled': 'Changed state',
+  'flag.scheduled': 'Scheduled change',
+  'flag.killed': 'Kill switch',
+  'flag.targeting_updated': 'Changed targeting',
+  'flag.rolled_back': 'Rolled back',
   'flag.deleted': 'Deleted flag',
+}
+
+// Only these actions store the full environment state, so only they can be restored.
+const RESTORABLE = ['flag.toggled', 'flag.scheduled', 'flag.killed', 'flag.targeting_updated', 'flag.rolled_back']
+
+function canRestore(entry) {
+  const s = entry.after
+  return (
+    RESTORABLE.includes(entry.action) &&
+    s &&
+    typeof s.enabled === 'boolean' &&
+    typeof s.offVariant === 'string' &&
+    Array.isArray(s.rules) &&
+    s.fallthrough &&
+    typeof s.fallthrough === 'object'
+  )
 }
 
 // Turns a stored before/after pair into a short sentence for people to read.
@@ -16,7 +36,13 @@ function describeChange(entry) {
   const { before, after } = entry
   switch (entry.action) {
     case 'flag.toggled':
+    case 'flag.scheduled':
+    case 'flag.killed':
       return `${after.enabled ? 'Turned on' : 'Turned off'} (was ${before.enabled ? 'on' : 'off'})`
+    case 'flag.targeting_updated':
+      return `Targeting changed (${after.rules?.length ?? 0} rule${after.rules?.length === 1 ? '' : 's'})`
+    case 'flag.rolled_back':
+      return `Restored to ${after.enabled ? 'on' : 'off'} with ${after.rules?.length ?? 0} rule${after.rules?.length === 1 ? '' : 's'}`
     case 'flag.updated': {
       const changes = []
       if (before.name !== after.name) changes.push(`name "${before.name}" → "${after.name}"`)
@@ -37,15 +63,38 @@ export default function AuditPage() {
   const [project, setProject] = useState(null)
   const [entries, setEntries] = useState(null)
   const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState(null)
+  const [notice, setNotice] = useState('')
 
-  useEffect(() => {
+  const loadEntries = () =>
     api(`/projects/${projectId}/audit-log?limit=100`)
       .then((res) => setEntries(res.entries))
       .catch((err) => setError(err.message))
+
+  useEffect(() => {
+    loadEntries()
     api(`/projects/${projectId}`)
       .then((res) => setProject(res.project))
       .catch(() => {})
+    // loadEntries only depends on projectId, so it's safe to leave out of the dependency list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
+
+  async function restore(entry) {
+    const when = new Date(entry.createdAt).toLocaleString()
+    if (!window.confirm(`Restore ${entry.flagKey} in ${entry.environmentName} to how it was at ${when}? This replaces its current on/off state, targeting and default split.`)) return
+    setBusyId(entry.id)
+    setNotice('')
+    try {
+      await api(`/projects/${projectId}/audit/${entry.id}/rollback`, { method: 'POST' })
+      setNotice(`Restored ${entry.flagKey} in ${entry.environmentName}.`)
+      await loadEntries()
+    } catch (err) {
+      setNotice(err.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   if (error) {
     return (
@@ -69,6 +118,10 @@ export default function AuditPage() {
       <h1 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">{project?.name ?? 'Project'}</h1>
       <ProjectTabs projectId={projectId} />
 
+      {notice && (
+        <p role="status" className="mt-4 text-sm text-slate-700 dark:text-slate-300">{notice}</p>
+      )}
+
       <div className="mt-6">
         {entries.length === 0 && (
           <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
@@ -90,6 +143,7 @@ export default function AuditPage() {
                   <th className="px-4 py-3 font-medium">Flag</th>
                   <th className="px-4 py-3 font-medium">Environment</th>
                   <th className="px-4 py-3 font-medium">Change</th>
+                  <th className="px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -105,6 +159,18 @@ export default function AuditPage() {
                     <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">{entry.flagKey}</td>
                     <td className="px-4 py-3 capitalize text-slate-700 dark:text-slate-300">{entry.environmentName ?? '—'}</td>
                     <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{describeChange(entry)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {canRestore(entry) && (
+                        <button
+                          type="button"
+                          onClick={() => restore(entry)}
+                          disabled={busyId !== null}
+                          className="rounded-md px-2 py-1 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800"
+                        >
+                          {busyId === entry.id ? 'Restoring...' : 'Restore'}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
