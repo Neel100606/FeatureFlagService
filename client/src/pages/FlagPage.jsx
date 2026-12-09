@@ -1,0 +1,215 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { api } from '../api'
+import Shell from '../components/Shell'
+import ProjectTabs from '../components/ProjectTabs'
+import { Toggle } from './FlagsPage'
+
+const inputClass =
+  'mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+
+export default function FlagPage() {
+  const { projectId, flagId } = useParams()
+  const navigate = useNavigate()
+  const [data, setData] = useState(null)
+  const [edit, setEdit] = useState({ name: '', description: '' })
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    api(`/projects/${projectId}/flags`)
+      .then((res) => {
+        setData(res)
+        const flag = res.flags.find((f) => f.id === flagId)
+        if (flag) setEdit({ name: flag.name, description: flag.description })
+      })
+      .catch((err) => setError(err.message))
+  }, [projectId, flagId])
+
+  const flag = data?.flags.find((f) => f.id === flagId)
+
+  async function save(e) {
+    e.preventDefault()
+    setError('')
+    setNotice('')
+    try {
+      const res = await api(`/projects/${projectId}/flags/${flagId}`, { method: 'PATCH', body: edit })
+      setData((prev) => ({
+        ...prev,
+        flags: prev.flags.map((f) => (f.id === flagId ? { ...f, ...res.flag } : f)),
+      }))
+      setNotice('Saved')
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function setEnabled(envId, enabled) {
+    setError('')
+    const previous = flag.states[envId]
+    setData((prev) => ({
+      ...prev,
+      flags: prev.flags.map((f) =>
+        f.id === flagId ? { ...f, states: { ...f.states, [envId]: { ...previous, enabled } } } : f
+      ),
+    }))
+    try {
+      const res = await api(`/projects/${projectId}/flags/${flagId}/environments/${envId}`, {
+        method: 'PUT',
+        body: { enabled },
+      })
+      setData((prev) => ({
+        ...prev,
+        flags: prev.flags.map((f) =>
+          f.id === flagId ? { ...f, states: { ...f.states, [envId]: res.state } } : f
+        ),
+      }))
+    } catch (err) {
+      setError(err.message)
+      setData((prev) => ({
+        ...prev,
+        flags: prev.flags.map((f) =>
+          f.id === flagId ? { ...f, states: { ...f.states, [envId]: previous } } : f
+        ),
+      }))
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete the flag "${flag.key}"? This removes it from every environment and cannot be undone.`)) return
+    try {
+      await api(`/projects/${projectId}/flags/${flagId}`, { method: 'DELETE' })
+      navigate(`/projects/${projectId}/flags`)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  if (error && !data) {
+    return (
+      <Shell>
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>
+      </Shell>
+    )
+  }
+
+  if (!data) {
+    return (
+      <Shell>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Loading...</p>
+      </Shell>
+    )
+  }
+
+  if (!flag) {
+    return (
+      <Shell>
+        <p className="text-sm text-slate-500 dark:text-slate-400">This flag doesn't exist.</p>
+        <Link to={`/projects/${projectId}/flags`} className="mt-2 inline-block text-sm underline dark:text-slate-300">
+          Back to flags
+        </Link>
+      </Shell>
+    )
+  }
+
+  return (
+    <Shell>
+      <Link to={`/projects/${projectId}/flags`} className="text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100">
+        ← Flags
+      </Link>
+      <h1 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">{flag.name}</h1>
+      <p className="font-mono text-sm text-slate-500 dark:text-slate-400">{flag.key}</p>
+      <ProjectTabs projectId={projectId} />
+
+      <section className="mt-6">
+        <h2 className="font-medium text-slate-900 dark:text-slate-100">Environments</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Each environment has its own on or off state. Turning a flag off here is the kill switch for that environment.
+        </p>
+        <ul className="mt-3 divide-y divide-slate-200 rounded-xl bg-white ring-1 ring-slate-200 dark:divide-slate-800 dark:bg-slate-900 dark:ring-slate-800">
+          {data.environments.map((env) => {
+            const state = flag.states[env.id] ?? { enabled: false, version: 0 }
+            return (
+              <li key={env.id} className="flex items-center justify-between gap-4 px-5 py-4">
+                <div>
+                  <p className="font-medium capitalize text-slate-900 dark:text-slate-100">{env.name}</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {state.enabled ? 'On' : 'Off'} · version {state.version}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  {state.enabled && (
+                    <button
+                      type="button"
+                      onClick={() => setEnabled(env.id, false)}
+                      className="rounded-md px-3 py-1.5 text-sm text-red-700 ring-1 ring-red-300 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950/40"
+                    >
+                      Kill switch
+                    </button>
+                  )}
+                  <Toggle
+                    checked={state.enabled}
+                    label={`${flag.name} in ${env.name}`}
+                    onChange={(value) => setEnabled(env.id, value)}
+                  />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <section className="mt-8 rounded-xl bg-white p-5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+        <h2 className="font-medium text-slate-900 dark:text-slate-100">Details</h2>
+        <form onSubmit={save} className="mt-4 space-y-4">
+          <label className="block text-sm">
+            <span className="text-slate-700 dark:text-slate-300">Name</span>
+            <input
+              required
+              maxLength={80}
+              value={edit.name}
+              onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+              className={inputClass}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="text-slate-700 dark:text-slate-300">Description</span>
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={edit.description}
+              onChange={(e) => setEdit({ ...edit, description: e.target.value })}
+              className={inputClass}
+            />
+          </label>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            The key can't be changed, because SDK code uses it.
+          </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+            >
+              Save details
+            </button>
+            {notice && <span className="text-sm text-emerald-700 dark:text-emerald-400">{notice}</span>}
+          </div>
+        </form>
+      </section>
+
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{error}</p>
+      )}
+
+      <section className="mt-8">
+        <button
+          type="button"
+          onClick={remove}
+          className="rounded-md px-3 py-2 text-sm text-red-700 ring-1 ring-red-300 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950/40"
+        >
+          Delete flag
+        </button>
+      </section>
+    </Shell>
+  )
+}

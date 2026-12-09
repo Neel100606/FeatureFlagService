@@ -206,4 +206,100 @@ produces a question that interviewers ask.
 
 ---
 
+## Phase 2: Flags and the audit log
+
+### What
+
+- **Flags:** create (key, name, description), rename or edit, and delete. The key is fixed after creation.
+- **Per-environment state:** each flag has an on or off state in each of the project's environments,
+  so a flag can be on in dev and off in prod.
+- **Kill switch:** turning a flag off in an environment. On the flag page it's a button next to each
+  enabled environment.
+- **Audit log:** every create, edit, toggle and delete writes a row with the user, action, flag key,
+  environment, and before and after values. The page lists the latest 100 entries.
+- **Redis cache:** each environment's flag config (key, enabled, version) is cached. A read fills the
+  cache. A write clears it. The next read rebuilds it from PostgreSQL.
+- **Dashboard:** a flags table with an environment switch and a toggle per row, a flag page with
+  per-environment state and details, an audit log page, and light and dark themes.
+- **Database:** `002_flags_and_audit.sql` adds `flags`, `flag_states` and `audit_logs`.
+
+### Why
+
+- **Per-environment state, not a global switch.** Teams need a feature on in staging while it's still
+  off in production. A single switch can't express that. Research on feature-flag dashboards points
+  the same way: [GitLab's per-environment toggle issue](https://gitlab.com/gitlab-org/gitlab/-/work_items/8621)
+  argues that one switch for all environments is a poor fit, and
+  [Vercel's dashboard](https://vercel.com/docs/flags/vercel-flags/dashboard) shows a common setup of
+  on in development and off in production.
+- **Audit row in the same transaction as the change.** If the audit insert failed, the change would
+  roll back too. So every change is recorded, and no record exists without its change.
+- **Before and after values, not just the action.** "Turned on" alone doesn't say whether it was a
+  real change. Storing before and after also makes Phase 6's rollback possible, since the earlier value
+  is already in the log.
+- **Flag key copied into the audit row.** Deleting a flag removes its row, but the history should still
+  say which flag was deleted. Copying the key keeps that history readable.
+- **Cache invalidation on write, not update in place.** Updating the cache directly means two writers can
+  leave it out of step with the database. Deleting it makes the next read rebuild from the database, so the
+  cache can't drift. A one-hour TTL limits how long a missed invalidation could last.
+- **Renames don't touch the cache.** The SDK only receives keys and states, so a name change can't affect
+  what it sees. Skipping the invalidation keeps the cache from clearing for no reason.
+- **Version counter on each state.** It increases with every change. The SDK can compare versions to tell
+  whether it has the latest state, which the polling fallback in Phase 4 needs.
+- **Optimistic toggles in the dashboard.** The switch flips immediately, then saves. If the save fails,
+  the switch flips back and an error appears. This feels instant, and the rollback keeps the screen honest.
+- **Ownership checked before every query.** Each service function first checks the project belongs to the
+  caller. Other users get 404, the same as Phase 1.
+
+### Decisions
+
+| Decision | Alternatives considered | Reason |
+|---|---|---|
+| Boolean flags only in Phase 2 | Multivariate flags now | Multivariate values need variants and rollouts, which come with the rule engine in Phase 3 |
+| Kill switch = turning a flag off | A separate emergency system | One action keeps the audit trail and cache logic in one place |
+| Cache-aside with delete on write | Write-through cache, or pub/sub invalidation | Simple to reason about, and enough until Phase 4 adds pub/sub across server instances |
+| Audit table with JSON before and after | One table per entity, or event sourcing | One table covers every action. JSON handles different shapes without many tables |
+| Environment switch in the table | One page per environment | Matches the approved mockup and the common pattern in dashboards |
+| Key immutable after creation | Allow renames | SDK code refers to the key, so changing it would break every app that uses it |
+| Latest 100 audit entries, no paging yet | Cursor paging now | Paging adds UI work that doesn't affect anything the user needs yet |
+| `Toggle` component shared from the flags page | A separate components file | Slightly unusual, but fine at this size. Move it when a third page needs it |
+
+### Done when
+
+1. Create, rename, delete and toggle work per environment (checked with curl and in the browser).
+2. Each change appears in the audit log with before and after values (checked).
+3. A toggle clears the environment's cache entry, and the next read rebuilds it (checked with `redis-cli`).
+4. Another user can't read or change the project's flags (404, checked with curl).
+5. The dashboard supports light and dark themes (checked in the browser).
+
+### Verification performed
+
+- curl: create flag (201), duplicate key (409), invalid key (400), list with all states off, toggle (200,
+  version goes up), invalid toggle body (400), config fill, cache key present, toggle clears cache, config
+  after write reads from the database, rename (200), empty patch (400), audit entries with before and after,
+  another user gets 404 on list, toggle and audit log, delete (204), audit records the delete.
+- Browser: create a flag, switch it on in dev, see it in the audit log, open the flag page, dark theme.
+- `npm run build` passes. The same single lint warning from Phase 1 remains.
+
+### Known gaps (planned for later)
+
+- Multivariate flags and targeting rules (Phase 3).
+- Rollback from the audit log (Phase 6).
+- Audit log paging and filters (after Phase 6, if needed).
+- Optimistic concurrency: two people editing the same flag at once won't see a conflict yet.
+
+### Interview answers
+
+- **Why keep per-environment state rather than one switch?** Teams release to staging before production,
+  so a flag needs a separate on or off state in each environment.
+- **How do you keep the cache correct?** Clear it on every write and rebuild it on the next read. It
+  never updates in place, so two writers can't leave it out of step.
+- **Why store before and after in the audit log?** It explains what changed, not just that something
+  changed, and it's what makes rollback possible.
+- **What happens if the audit insert fails?** The whole transaction rolls back, so the change doesn't
+  happen without its record.
+- **Why is the key immutable?** SDK code refers to it, so renaming a key would silently switch off the
+  feature in every app that uses it.
+
+---
+
 <!-- Later phases are added below in the same format as Phase 0. -->

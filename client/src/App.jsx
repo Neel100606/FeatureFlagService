@@ -1,17 +1,26 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './AuthContext'
+import AuditPage from './pages/AuditPage'
 import AuthPage from './pages/AuthPage'
+import FlagPage from './pages/FlagPage'
+import FlagsPage from './pages/FlagsPage'
 import ProjectPage from './pages/ProjectPage'
 import ProjectsPage from './pages/ProjectsPage'
+import { applyTheme, getTheme } from './theme'
+
+// Apply the saved theme before the first render, so the page never flashes the wrong colours.
+applyTheme(getTheme())
 
 // Sends visitors who aren't logged in to /login. Waits for the session check first,
 // so a logged-in user doesn't flash the login page on refresh.
 function RequireAuth({ children }) {
   const { user, ready } = useAuth()
-  if (!ready) return <p className="p-8 text-sm text-slate-500">Loading...</p>
+  if (!ready) return <p className="p-8 text-sm text-slate-500 dark:text-slate-400">Loading...</p>
   if (!user) return <Navigate to="/login" replace />
   return children
 }
+
+const protectedRoute = (element) => <RequireAuth>{element}</RequireAuth>
 
 export default function App() {
   return (
@@ -19,22 +28,11 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<AuthPage />} />
-          <Route
-            path="/"
-            element={
-              <RequireAuth>
-                <ProjectsPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/projects/:projectId"
-            element={
-              <RequireAuth>
-                <ProjectPage />
-              </RequireAuth>
-            }
-          />
+          <Route path="/" element={protectedRoute(<ProjectsPage />)} />
+          <Route path="/projects/:projectId" element={protectedRoute(<ProjectPage />)} />
+          <Route path="/projects/:projectId/flags" element={protectedRoute(<FlagsPage />)} />
+          <Route path="/projects/:projectId/flags/:flagId" element={protectedRoute(<FlagPage />)} />
+          <Route path="/projects/:projectId/audit" element={protectedRoute(<AuditPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

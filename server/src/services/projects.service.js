@@ -80,6 +80,12 @@ export async function getProject(ownerId, projectId) {
   };
 }
 
+// Throws 404 unless the user owns the project. Used by routes that don't otherwise query the project.
+export async function assertProjectOwner(ownerId, projectId) {
+  const { rows } = await pool.query("SELECT 1 FROM projects WHERE id = $1 AND owner_id = $2", [projectId, ownerId]);
+  if (!rows[0]) throw new HttpError(404, "Project not found");
+}
+
 // Replaces an environment's SDK key. The old key stops working immediately.
 export async function rotateEnvironmentKey(ownerId, projectId, environmentId) {
   // The join checks ownership in the same query that finds the environment.
