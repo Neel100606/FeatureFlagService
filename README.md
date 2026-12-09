@@ -3,7 +3,7 @@
 Flagship lets a developer create feature flags, control them from a web dashboard,
 and see changes reach their website in real time through a Node SDK.
 
-> Status: Phase 4 (SDK and real-time updates). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
+> Status: Phase 5 (scheduling, kill switch and background jobs). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
 
 ## Repository layout
 
@@ -68,6 +68,18 @@ npm run dev
 6. Open http://localhost:5173. Create an account, then create a project.
 
 The server health check is at http://localhost:4000/health.
+
+## Background worker (scheduled changes and counts)
+
+Scheduled flag changes and saving evaluation counts run in a separate process, so a slow job never slows
+down flag checks. Start it next to the API:
+
+```powershell
+cd server
+npm run worker
+```
+
+Without the worker, scheduled changes don't fire and evaluation counts aren't saved. Checks still work.
 
 ## Try the SDK and the demo
 

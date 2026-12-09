@@ -47,6 +47,8 @@ keep the same variant. Attribute names and values must match the ones your rules
 | `realtime` | `true` | Use the Socket.IO connection. If `false`, the SDK only polls. |
 | `pollIntervalMs` | `30000` | How often to fetch while the socket is down, or when `realtime` is `false`. |
 | `onChange` | none | Called after each successful load. Use it to redraw your UI. |
+| `trackEvaluations` | `true` | Count how often each variant is served and send the counts in batches. Set `false` to send nothing. |
+| `evaluationFlushMs` | `10000` | How often to send the batched counts. Counts are also sent when the page is hidden or `close()` runs. |
 
 ## How it works
 
@@ -60,6 +62,9 @@ keep the same variant. Attribute names and values must match the ones your rules
 
 ## Notes
 
+- **Counts are batched.** Each `isEnabled`, `variant` or `getValue` call adds one to an in-memory count.
+  `explain()` isn't counted. The counts go out in one request every few seconds, so a busy page sends a
+  few requests a minute, not one per check. If a send fails, the counts are kept for the next try.
 - **The evaluator is a copy.** `src/evaluator/` is the same code as the server's `server/src/evaluator/`, so
   the SDK and the dashboard preview always agree. `npm test` fails if the two copies differ.
 - **Browser keys are public.** An SDK key can read one environment's flags, and anything in the browser can
