@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Flagship demo</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 2rem; }
+      main { max-width: 36rem; margin: 0 auto; }
+      .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 1.25rem; margin-top: 1rem; }
+      .muted { color: #64748b; font-size: 0.875rem; }
+      .checkout { font-size: 1.25rem; font-weight: 600; }
+      button.cta { margin-top: 0.75rem; padding: 0.6rem 1rem; border: 0; border-radius: 0.5rem; color: #fff; font-size: 1rem; cursor: pointer; }
+      .pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.8rem; background: #e2e8f0; }
+      .pill.live { background: #d1fae5; color: #065f46; }
+      .pill.polling { background: #fef3c7; color: #92400e; }
+      code { font-family: ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Flagship demo</h1>
+      <p class="muted">
+        This page makes every decision with the Flagship SDK. Change a flag in the dashboard and the page updates
+        within a few seconds, with no reload.
+      </p>
+
+      <section class="card">
+        <p class="muted">Connection: <span id="status" class="pill">starting</span>
+          <span id="updated" class="muted"></span></p>
+        <p class="muted">User: <code id="user"></code></p>
+      </section>
+
+      <section class="card">
+        <p class="muted"><code>new-checkout</code> (on or off)</p>
+        <p id="checkout" class="checkout">Loading...</p>
+      </section>
+
+      <section class="card">
+        <p class="muted"><code>button-color</code> (multiple variants)</p>
+        <button id="cta" class="cta" type="button">Start your trial</button>
+        <p class="muted" id="variant"></p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

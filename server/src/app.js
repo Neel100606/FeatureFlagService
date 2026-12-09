@@ -7,6 +7,7 @@ import authRoutes from "./routes/auth.routes.js";
 import projectRoutes from "./routes/projects.routes.js";
 import flagRoutes from "./routes/flags.routes.js";
 import segmentRoutes from "./routes/segments.routes.js";
+import sdkRoutes from "./routes/sdk.routes.js";
 
 export const app = express();
 
@@ -38,6 +39,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/projects/:projectId", flagRoutes);
 app.use("/api/projects/:projectId", segmentRoutes);
+app.use("/sdk", sdkRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });

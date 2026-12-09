@@ -56,7 +56,12 @@ export async function getEnvironmentFlagConfig(environmentId) {
   return config;
 }
 
+// Redis channel that tells every server instance which environments changed.
+export const FLAG_CHANNEL = "flags:changed";
+
 export async function invalidateEnvironments(environmentIds) {
   if (environmentIds.length === 0) return;
   await redis.del(environmentIds.map(cacheKey));
+  // Tell the other server instances, so they can notify their connected SDKs.
+  await redis.publish(FLAG_CHANNEL, JSON.stringify({ environmentIds }));
 }

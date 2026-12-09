@@ -1,0 +1,23 @@
+{
+  "name": "flagship-sdk",
+  "version": "0.1.0",
+  "description": "Node and browser SDK for Flagship: evaluates feature flags locally and stays up to date in real time",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}
