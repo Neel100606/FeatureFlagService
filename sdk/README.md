@@ -1,10 +1,10 @@
-# flagship-sdk
+# flagship-feature-flags
 
 The Flagship client SDK. It fetches an environment's flag rules once, makes every decision locally, and
 keeps them up to date in real time. Checks never wait on the network.
 
 ```js
-import { FlagshipClient } from "flagship-sdk";
+import { FlagshipClient } from "flagship-feature-flags";
 
 const flags = new FlagshipClient({
   sdkKey: process.env.FLAGSHIP_SDK_KEY, // copy from the environment in the dashboard
