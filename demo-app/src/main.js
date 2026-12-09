@@ -1,4 +1,4 @@
-import { FlagshipClient } from "flagship-sdk";
+import { FlagshipClient } from "flagship-feature-flags";
 
 const $ = (id) => document.getElementById(id);
 

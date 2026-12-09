@@ -867,7 +867,7 @@ the same machine. These are floor numbers for this code, not a capacity claim.
 2. Toggling a flag changes the demo page within about a second (checked: the page changed to "Old checkout" at the time of the
    API call, with the socket live).
 3. A stranger can clone and run it (checked in this checkout: the only input is `JWT_SECRET` in `.env`).
-4. **Not done:** publishing `flagship-sdk` 0.1.0 to npm, and recording the demo video. Publishing needs the owner's go-ahead,
+4. **Not done:** publishing `flagship-feature-flags` 0.1.0 to npm, and recording the demo video. Publishing needs the owner's go-ahead,
    and the video needs a person to record it.
 
 ### Verification performed

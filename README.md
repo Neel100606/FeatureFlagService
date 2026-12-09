@@ -33,7 +33,7 @@ flowchart LR
 FeatureFlagService/
 ├── client/          React + Tailwind dashboard (Vite)
 ├── server/          Express API, PostgreSQL, Redis
-├── sdk/             flagship-sdk: client SDK for Node and browsers
+├── sdk/             flagship-feature-flags: client SDK for Node and browsers
 ├── demo-app/        Small page that uses the SDK and updates live
 ├── load-test/       k6 load test for /sdk/flags, with saved results
 ├── .github/         CI workflow
