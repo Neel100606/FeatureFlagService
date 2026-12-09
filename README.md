@@ -3,7 +3,7 @@
 Flagship lets a developer create feature flags, control them from a web dashboard,
 and see changes reach their website in real time through a Node SDK.
 
-> Status: Phase 5 (scheduling, kill switch and background jobs). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
+> Status: Phase 6 (monitoring and rollback). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
 
 ## Repository layout
 
@@ -80,6 +80,14 @@ npm run worker
 ```
 
 Without the worker, scheduled changes don't fire and evaluation counts aren't saved. Checks still work.
+
+## Monitoring and rollback
+
+- **Monitoring** (Monitoring tab): evaluations per second for each variant over the last minute, updated every 5 seconds,
+  and a bar chart of checks per minute saved to the database.
+- **Rollback** (Audit log tab): each change that stored its full state has a Restore button. Restoring sets the
+  environment back to that state (on or off, targeting, default split) and records a `flag.rolled_back` entry, so the
+  restore itself can be undone. Older entries recorded only part of the state and can't be restored.
 
 ## Try the SDK and the demo
 
