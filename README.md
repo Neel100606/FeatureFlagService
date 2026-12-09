@@ -3,7 +3,7 @@
 Flagship lets a developer create feature flags, control them from a web dashboard,
 and see changes reach their website in real time through a Node SDK.
 
-> Status: Phase 6 (monitoring and rollback). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
+> Status: Phase 7 (hardening and CI). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
 
 ## Repository layout
 
@@ -88,6 +88,14 @@ Without the worker, scheduled changes don't fire and evaluation counts aren't sa
 - **Rollback** (Audit log tab): each change that stored its full state has a Restore button. Restoring sets the
   environment back to that state (on or off, targeting, default split) and records a `flag.rolled_back` entry, so the
   restore itself can be undone. Older entries recorded only part of the state and can't be restored.
+
+## Limits and CI
+
+- **Sign-in limits:** 50 sign-in or sign-up attempts per IP every 15 minutes. An email is locked for 15 minutes after
+  10 failed sign-ins. A limited request gets 429 with a `Retry-After` header.
+- **Cleanup:** the worker deletes expired sign-in tokens once a day.
+- **CI:** `.github/workflows/ci.yml` runs the server tests (against PostgreSQL and Redis), the SDK tests, and the client
+  lint and build on every push and pull request.
 
 ## Try the SDK and the demo
 

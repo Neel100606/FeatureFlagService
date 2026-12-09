@@ -691,4 +691,91 @@ produces a question that interviewers ask.
 - **Why not read the live counts from PostgreSQL?** The database gets one write per minute, which is fine for history
   but too slow to show the last few seconds. The live numbers come from Redis buckets that are read on demand.
 
+## Phase 7: Hardening and CI
+
+### What
+
+- **Rate limits on sign-in and sign-up.** Two limits. Per IP: 50 attempts every 15 minutes, counting every attempt. Per
+  email: 10 failed sign-ins every 15 minutes, after which the account refuses sign-in, even with the right password, until
+  the window passes. A successful sign-in clears the email's failure count.
+- **Refused responses.** A rate-limited request gets 429 with a `Retry-After` header. A locked account gets 429 with a
+  message that says how long to wait.
+- **Expired sign-in tokens are removed.** A daily worker job deletes refresh tokens whose expiry has passed. Revoked
+  tokens that haven't expired are kept, so reuse of a rotated token is still detected.
+- **CI.** `.github/workflows/ci.yml` runs three jobs on every push and pull request: server unit tests against real
+  PostgreSQL and Redis containers (after applying migrations), SDK tests, and client lint and build.
+
+### Why
+
+- **Count in Redis, with fixed windows.** The limits must be shared by every API instance, so the count can't live in
+  one process's memory. A fixed window is one `INCR` and one `EXPIRE`. The window can be a little generous at its edges,
+  which is fine for this.
+- **Two limits, because they stop different attacks.** A per-IP limit stops one machine sending many requests. A per-email
+  limit stops guessing one password from many machines, which a per-IP limit can't. Only failures count toward the email
+  limit, so people who sign in correctly are never locked out.
+- **Check the lock before the password.** A locked account returns the same 429 whether or not the password is right, so
+  the lock doesn't reveal anything about the password.
+- **Fail open on a Redis outage.** If the counter is down, sign-in keeps working and the error is logged. A cache outage
+  shouldn't lock every user out. The trade-off is that the limits are off while Redis is down.
+- **Prune in the worker, not the API.** Deleting rows is a slow-ish, repeating chore. The worker already runs scheduled
+  jobs, so it's the natural home, and the API stays fast.
+- **Keep revoked rows until they expire.** Reuse detection depends on finding the revoked token. Deleting it early would
+  let a stolen, already-rotated token look like an unknown token rather than a reuse.
+- **CI runs the same commands as the README.** Each job uses `npm test`, `npm run lint` and `npm run build`, so a CI
+  failure reproduces locally.
+
+### Decisions
+
+| Decision | Alternatives considered | Reason |
+|---|---|---|
+| Fixed window counter in Redis | A sliding window log, or a rate-limit library | One atomic command per request, no new dependency |
+| Count only failures per email | Count every attempt per email | Stops guessing without locking out real users |
+| Fail open | Fail closed (block sign-in) | A cache outage shouldn't stop everyone signing in |
+| Daily worker job for cleanup | Delete on each refresh, or a database cron | Keeps the API fast, and the worker already runs repeating jobs |
+| Keep revoked, unexpired tokens | Delete on revoke | Reuse detection needs them |
+| GitHub Actions with service containers | Docker Compose in CI | Built into GitHub, and the services start with health checks |
+
+### Problems found and fixed while testing
+
+- **Error type for the lock.** The first version threw a plain error with a status number. The error handler only maps
+  `HttpError`, so the lock would have returned 500. It now throws `HttpError`.
+- **Limit tests need no database.** The limiter imports the config, which requires `DATABASE_URL`. The test sets placeholder
+  values before it imports the module, so the tests run anywhere.
+
+### Done when
+
+1. A repeated bad password locks the account, and the right password is refused until the window passes. Other accounts
+   still sign in. (Checked: 10 failures got 401, the 11th attempt with the right password got 429, another account signed
+   in with 200.)
+2. Too many requests from one IP get 429 with `Retry-After` (checked: 900 seconds).
+3. Expired refresh tokens are removed, and live and revoked-but-unexpired tokens are kept (checked: one expired row removed,
+   two kept).
+4. The CI workflow runs the same commands as local checks (server tests, SDK tests, client lint and build all pass locally).
+   It hasn't run on GitHub yet, so it's verified by the local commands, not by a CI run.
+
+### Verification performed
+
+- `npm test` in `server/`: 31 pass (25 from earlier phases plus 6 new limiter tests).
+- `npm test` in `sdk/`: 17 pass.
+- End-to-end script (5 checks): lock after 10 failures, another account unaffected, per-IP limit with `Retry-After`.
+- Cleanup check: one expired token removed, live and revoked-but-unexpired tokens kept.
+- Worker started with the daily job registered and logged no errors.
+
+### Known gaps (planned for later)
+
+- The per-IP limit counts every attempt, including successful sign-ins, so a shared office IP can hit it sooner.
+- Limits use the connecting address. Behind a load balancer, the address must come from a trusted proxy header, which
+  isn't set up yet.
+- CI hasn't been run on GitHub. The first push will show whether the service containers and Node version work there.
+- There is no password reset or email verification yet (planned in the original scope, not built).
+
+### Interview answers
+
+- **Why both an IP limit and an email limit?** Each one stops a different attack. An IP limit stops one machine that
+  sends many requests. An email limit stops many machines guessing one account.
+- **Why not lock the account for good?** A permanent lock lets an attacker lock out a real user on purpose. A timed lock
+  makes guessing slow, and the owner can wait it out.
+- **What happens when Redis is down?** Sign-in still works, and the limits are off until Redis returns. That's a choice:
+  the service stays up for users, and the limits are a second line of defence.
+
 <!-- Later phases are added below in the same format as Phase 0. -->

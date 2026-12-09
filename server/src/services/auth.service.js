@@ -105,3 +105,10 @@ export async function getUser(userId) {
 export function buildAccessToken(userId) {
   return signAccessToken(userId);
 }
+
+// Deletes refresh tokens whose expiry has passed. They can no longer be used, so keeping them only grows the table.
+// Revoked tokens that haven't expired are kept, so reuse of a rotated token is still detected.
+export async function pruneExpiredRefreshTokens() {
+  const { rowCount } = await pool.query("DELETE FROM refresh_tokens WHERE expires_at < now()");
+  return rowCount;
+}

@@ -3,8 +3,13 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import * as auth from "../services/auth.service.js";
+import { createRateLimit, createFailedLoginGuard, FIFTEEN_MINUTES } from "../middleware/rateLimit.js";
 
 const router = Router();
+
+// 50 sign-in or sign-up attempts per IP every 15 minutes, and 10 failed sign-ins per email.
+const ipLimit = createRateLimit({ name: "auth", windowSeconds: FIFTEEN_MINUTES, max: 50 });
+const failedLogins = createFailedLoginGuard({ windowSeconds: FIFTEEN_MINUTES, maxFailures: 10 });
 
 const REFRESH_COOKIE = "refresh_token";
 
@@ -32,15 +37,23 @@ async function startSession(res, user, status = 200) {
   res.status(status).json({ accessToken: auth.buildAccessToken(user.id), user });
 }
 
-router.post("/signup", async (req, res) => {
+router.post("/signup", ipLimit, async (req, res) => {
   const { email, password } = credentialsSchema.parse(req.body ?? {});
   const user = await auth.signup(email, password);
   await startSession(res, user, 201);
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", ipLimit, async (req, res) => {
   const { email, password } = credentialsSchema.parse(req.body ?? {});
-  const user = await auth.login(email, password);
+  await failedLogins.assertNotLocked(email);
+  let user;
+  try {
+    user = await auth.login(email, password);
+  } catch (err) {
+    if (err.status === 401) await failedLogins.recordFailure(email);
+    throw err;
+  }
+  await failedLogins.reset(email);
   await startSession(res, user);
 });
 
