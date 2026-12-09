@@ -6,6 +6,7 @@ import FlagPage from './pages/FlagPage'
 import FlagsPage from './pages/FlagsPage'
 import ProjectPage from './pages/ProjectPage'
 import ProjectsPage from './pages/ProjectsPage'
+import SegmentsPage from './pages/SegmentsPage'
 import { applyTheme, getTheme } from './theme'
 
 // Apply the saved theme before the first render, so the page never flashes the wrong colours.
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/projects/:projectId" element={protectedRoute(<ProjectPage />)} />
           <Route path="/projects/:projectId/flags" element={protectedRoute(<FlagsPage />)} />
           <Route path="/projects/:projectId/flags/:flagId" element={protectedRoute(<FlagPage />)} />
+          <Route path="/projects/:projectId/segments" element={protectedRoute(<SegmentsPage />)} />
           <Route path="/projects/:projectId/audit" element={protectedRoute(<AuditPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -1,26 +1,16 @@
+import { evaluate } from "../evaluator/index.js";
 import { pool } from "../db.js";
 import { HttpError } from "../lib/errors.js";
+import { buildVariants, validateTargeting } from "../lib/targeting.js";
 import { withTransaction } from "../lib/transaction.js";
 import { recordAudit } from "./audit.service.js";
 import { getEnvironmentFlagConfig, invalidateEnvironments } from "./flagCache.js";
+import { assertOwnedProject, projectEnvironmentIds } from "./projects.service.js";
 
 // Every function here checks that the project belongs to the caller before touching flags.
 // A project the caller doesn't own returns 404, the same as a project that doesn't exist.
-async function assertOwnedProject(client, ownerId, projectId) {
-  const { rows } = await client.query(
-    "SELECT id, name FROM projects WHERE id = $1 AND owner_id = $2",
-    [projectId, ownerId]
-  );
-  if (!rows[0]) throw new HttpError(404, "Project not found");
-  return rows[0];
-}
 
-async function projectEnvironmentIds(client, projectId) {
-  const { rows } = await client.query("SELECT id FROM environments WHERE project_id = $1", [projectId]);
-  return rows.map((r) => r.id);
-}
-
-// Returns the project's environments and every flag with its state in each environment.
+// Returns the project's environments, segments-free flag list, and every flag's state per environment.
 export async function listFlags(ownerId, projectId) {
   const project = await assertOwnedProject(pool, ownerId, projectId);
 
@@ -31,8 +21,8 @@ export async function listFlags(ownerId, projectId) {
   );
 
   const { rows } = await pool.query(
-    `SELECT f.id, f.key, f.name, f.description, f.created_at, f.updated_at,
-            fs.environment_id, fs.enabled, fs.version
+    `SELECT f.id, f.key, f.name, f.description, f.kind, f.variants, f.created_at, f.updated_at,
+            fs.environment_id, fs.enabled, fs.version, fs.off_variant, fs.rules, fs.fallthrough
        FROM flags f
        LEFT JOIN flag_states fs ON fs.flag_id = f.id
       WHERE f.project_id = $1
@@ -49,34 +39,43 @@ export async function listFlags(ownerId, projectId) {
         key: r.key,
         name: r.name,
         description: r.description,
+        kind: r.kind,
+        variants: r.variants,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
         states: {},
       });
     }
     if (r.environment_id) {
-      flags.get(r.id).states[r.environment_id] = { enabled: r.enabled, version: r.version };
+      flags.get(r.id).states[r.environment_id] = {
+        enabled: r.enabled,
+        version: r.version,
+        offVariant: r.off_variant,
+        rules: r.rules,
+        fallthrough: r.fallthrough,
+      };
     }
   }
 
-  return {
-    project,
-    environments: envRows,
-    flags: [...flags.values()],
-  };
+  return { project, environments: envRows, flags: [...flags.values()] };
 }
 
-export async function createFlag(ownerId, projectId, { key, name, description }) {
+export async function createFlag(ownerId, projectId, { key, name, description, kind, variantKeys }) {
+  const variants = buildVariants(kind, variantKeys);
+  // A new flag is off everywhere. When it's switched on, it serves the first variant (boolean: on).
+  const startVariant = kind === "boolean" ? "off" : variants[0].key;
+  const startSplit = kind === "boolean" ? { on: 100 } : { [variants[0].key]: 100 };
+
   const result = await withTransaction(async (client) => {
     await assertOwnedProject(client, ownerId, projectId);
 
     let flag;
     try {
       const { rows } = await client.query(
-        `INSERT INTO flags (project_id, key, name, description)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, key, name, description, created_at, updated_at`,
-        [projectId, key, name, description]
+        `INSERT INTO flags (project_id, key, name, description, kind, variants)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, key, name, description, kind, variants, created_at, updated_at`,
+        [projectId, key, name, description, kind, JSON.stringify(variants)]
       );
       flag = rows[0];
     } catch (err) {
@@ -85,12 +84,12 @@ export async function createFlag(ownerId, projectId, { key, name, description })
       throw err;
     }
 
-    // Every environment starts with the flag off.
     const envIds = await projectEnvironmentIds(client, projectId);
     for (const environmentId of envIds) {
       await client.query(
-        "INSERT INTO flag_states (flag_id, environment_id, enabled) VALUES ($1, $2, false)",
-        [flag.id, environmentId]
+        `INSERT INTO flag_states (flag_id, environment_id, enabled, off_variant, rules, fallthrough)
+         VALUES ($1, $2, false, $3, '[]'::jsonb, $4)`,
+        [flag.id, environmentId, startVariant, JSON.stringify(startSplit)]
       );
     }
 
@@ -99,19 +98,17 @@ export async function createFlag(ownerId, projectId, { key, name, description })
       userId: ownerId,
       action: "flag.created",
       flagKey: key,
-      after: { name, description },
+      after: { name, description, kind },
     });
 
     return { flag, envIds };
   });
 
-  // A new flag changes the config of every environment.
   await invalidateEnvironments(result.envIds);
   return result.flag;
 }
 
-// Renaming and describing a flag doesn't change what the SDK receives,
-// so the cache is not cleared here.
+// Renaming and describing a flag doesn't change what the SDK receives, so the cache is not cleared.
 export async function updateFlag(ownerId, projectId, flagId, changes) {
   return withTransaction(async (client) => {
     await assertOwnedProject(client, ownerId, projectId);
@@ -131,7 +128,7 @@ export async function updateFlag(ownerId, projectId, flagId, changes) {
     const { rows } = await client.query(
       `UPDATE flags SET name = $1, description = $2, updated_at = now()
         WHERE id = $3
-        RETURNING id, key, name, description, created_at, updated_at`,
+        RETURNING id, key, name, description, kind, variants, created_at, updated_at`,
       [after.name, after.description, flagId]
     );
 
@@ -210,6 +207,80 @@ export async function setFlagEnabled(ownerId, projectId, flagId, environmentId, 
 
   await invalidateEnvironments([result.environmentId]);
   return result.state;
+}
+
+// Replaces one environment's targeting for a flag: off variant, rules and default split.
+// The whole config is sent each time, so the validator sees everything together.
+export async function updateTargeting(ownerId, projectId, flagId, environmentId, input) {
+  const result = await withTransaction(async (client) => {
+    await assertOwnedProject(client, ownerId, projectId);
+
+    const { rows: current } = await client.query(
+      `SELECT f.key, f.variants, e.name AS environment_name,
+              fs.off_variant, fs.rules, fs.fallthrough
+         FROM flag_states fs
+         JOIN flags f ON f.id = fs.flag_id
+         JOIN environments e ON e.id = fs.environment_id
+        WHERE fs.flag_id = $1 AND fs.environment_id = $2 AND f.project_id = $3
+        FOR UPDATE OF fs`,
+      [flagId, environmentId, projectId]
+    );
+    if (!current[0]) throw new HttpError(404, "Flag not found in this environment");
+
+    const { rows: segmentRows } = await client.query("SELECT key FROM segments WHERE project_id = $1", [projectId]);
+    validateTargeting(input, {
+      variants: current[0].variants,
+      segmentKeys: new Set(segmentRows.map((s) => s.key)),
+    });
+
+    const before = { offVariant: current[0].off_variant, rules: current[0].rules, fallthrough: current[0].fallthrough };
+    const after = { offVariant: input.offVariant, rules: input.rules, fallthrough: input.fallthrough };
+
+    const { rows } = await client.query(
+      `UPDATE flag_states
+          SET off_variant = $1, rules = $2, fallthrough = $3, version = version + 1, updated_at = now()
+        WHERE flag_id = $4 AND environment_id = $5
+        RETURNING enabled, version, off_variant, rules, fallthrough`,
+      [input.offVariant, JSON.stringify(input.rules), JSON.stringify(input.fallthrough), flagId, environmentId]
+    );
+
+    await recordAudit(client, {
+      projectId,
+      userId: ownerId,
+      action: "flag.targeting_updated",
+      flagKey: current[0].key,
+      environmentName: current[0].environment_name,
+      before,
+      after,
+    });
+
+    return { row: rows[0], environmentId };
+  });
+
+  await invalidateEnvironments([result.environmentId]);
+  const r = result.row;
+  return { enabled: r.enabled, version: r.version, offVariant: r.off_variant, rules: r.rules, fallthrough: r.fallthrough };
+}
+
+// Runs the evaluator for one user, on the same cached config the SDK will use.
+// This is what the dashboard's "preview user" box calls.
+export async function previewEvaluation(ownerId, projectId, flagId, environmentId, context) {
+  await assertOwnedProject(pool, ownerId, projectId);
+
+  const { rows } = await pool.query(
+    `SELECT f.key FROM flags f
+       JOIN flag_states fs ON fs.flag_id = f.id
+      WHERE f.id = $1 AND f.project_id = $2 AND fs.environment_id = $3`,
+    [flagId, projectId, environmentId]
+  );
+  if (!rows[0]) throw new HttpError(404, "Flag not found in this environment");
+
+  const config = await getEnvironmentFlagConfig(environmentId);
+  const flag = config.flags[rows[0].key];
+  if (!flag) throw new HttpError(404, "Flag not found in this environment");
+
+  const result = evaluate({ flagKey: rows[0].key, ...flag }, { key: context.userId, attributes: context.attributes }, config.segments);
+  return { ...result, flagVersion: flag.version };
 }
 
 // Returns the cached config for one environment (what the SDK will receive in Phase 4).

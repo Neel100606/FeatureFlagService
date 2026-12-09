@@ -80,6 +80,22 @@ export async function getProject(ownerId, projectId) {
   };
 }
 
+// Used by services that need to clear cached configs for a whole project.
+export async function projectEnvironmentIds(client, projectId) {
+  const { rows } = await client.query("SELECT id FROM environments WHERE project_id = $1", [projectId]);
+  return rows.map((r) => r.id);
+}
+
+// Same ownership check as the other services. Exported so those services can share it.
+export async function assertOwnedProject(client, ownerId, projectId) {
+  const { rows } = await client.query("SELECT id, name FROM projects WHERE id = $1 AND owner_id = $2", [
+    projectId,
+    ownerId,
+  ]);
+  if (!rows[0]) throw new HttpError(404, "Project not found");
+  return rows[0];
+}
+
 // Throws 404 unless the user owns the project. Used by routes that don't otherwise query the project.
 export async function assertProjectOwner(ownerId, projectId) {
   const { rows } = await pool.query("SELECT 1 FROM projects WHERE id = $1 AND owner_id = $2", [projectId, ownerId]);

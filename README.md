@@ -3,7 +3,7 @@
 Flagship lets a developer create feature flags, control them from a web dashboard,
 and see changes reach their website in real time through a Node SDK.
 
-> Status: Phase 2 (flags and audit log). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
+> Status: Phase 3 (targeting rules, segments and rollouts). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
 
 ## Repository layout
 
@@ -45,7 +45,10 @@ docker compose up -d
 cd server
 npm install
 npm run migrate
+npm test
 ```
+
+`npm test` runs the evaluator unit tests, which need no database.
 
 4. Start the server (terminal 1):
 

@@ -302,4 +302,98 @@ produces a question that interviewers ask.
 
 ---
 
+## Phase 3: Targeting, segments and rollouts
+
+### What
+
+- **Rules per environment:** each flag has an ordered list of rules. Each rule has conditions (all must match)
+  and a result: a single variant, or a percentage split. The first matching rule decides.
+- **Conditions:** attribute checks (`eq`, `neq`, `in`, `notIn`, `contains`, `endsWith`, `gt`, `gte`, `lt`, `lte`)
+  and segment membership, with an optional negate.
+- **Segments:** named groups of conditions, managed per project. A rule refers to a segment by key, so a group
+  changes in one place. A segment can't refer to another segment, and a segment that a rule uses can't be deleted.
+- **Default split and off variant:** users who match no rule get the default split. The off variant is what users
+  get while the flag is switched off.
+- **Multivariate flags:** a flag can have 2 to 10 named variants. Boolean flags are the same model with the
+  variants `on` and `off`.
+- **Evaluator:** a pure function with no database or Redis calls. It takes a flag config, a user context and
+  the segments, and returns the variant, value and reason (`off`, `rule:<id>` or `fallthrough`).
+- **Preview:** the editor can check which variant a given user id and attributes would get, using the same
+  evaluator the SDK will use.
+- **Database:** `003_targeting.sql` adds flag kind, variants and per-environment rules, plus the `segments` table.
+
+### Why
+
+- **Pure evaluator.** It has no I/O, so it's easy to test and the Phase 4 Node SDK can copy it unchanged.
+  The dashboard preview and the server's evaluate endpoint run the same code, so they can't disagree.
+- **Deterministic bucketing.** Each user's bucket comes from SHA-256 of `flagKey:userId`, read as a number
+  from 0 to 99. The same user always gets the same bucket, with no stored assignments needed. Including
+  the flag key means two flags don't put the same users in the same group.
+- **Cumulative weights in declared order.** Raising a percentage only adds users to the group. Nobody moves
+  from one variant to another, so an experiment stays stable as the rollout grows.
+- **First match wins, conditions are AND.** This is how most rule engines work, and it's easy to explain.
+  OR is written as separate rules.
+- **Segments by reference, not copy.** Copying conditions into every rule would mean editing many rules when a
+  group changes. A reference keeps one definition.
+- **Segment delete checks the rules.** Deleting a segment that a rule uses would silently make that rule match
+  nobody. The server finds such rules with a JSONB path query and returns 409 instead.
+- **Segment edits clear the cache for the whole project.** A segment is used by flags in every environment,
+  so changing one can affect any of them. A rename-only edit skips the clear, since the name isn't used in
+  evaluation.
+- **Validation on save, all at once.** The server checks the whole targeting config together: weights must
+  sum to 100, every variant named in a rule must exist, and rule ids must be unique. The editor shows the first
+  readable message.
+
+### Decisions
+
+| Decision | Alternatives considered | Reason |
+|---|---|---|
+| Rules stored as JSONB on each flag state | A rules table | Rules are always read and written with their flag and environment, so one row is simpler. Validation runs on the whole list anyway |
+| Segments as a separate table | Inline conditions only | Reuse across flags, and a single edit point |
+| Segments cannot reference segments | Nested segments | Avoids cycles and keeps evaluation to one level. Nesting can be added later if needed |
+| Weights are integers 0 to 100 summing to 100 | Fractional weights | Easier to read and to check. Finer granularity can come later with a larger bucket range |
+| Boolean flag is a two-variant flag | A separate boolean code path | One evaluator and one editor for both kinds |
+| Attributes sent by the caller | The server looks up user data | The server doesn't store user data, which keeps it out of scope for privacy questions |
+| Preview calls the real endpoint | Evaluate in the browser | Preview then tests what the server and SDK will do, not a copy |
+
+### Done when
+
+1. Rules evaluate in order, and the first match decides (unit tests and curl).
+2. Percentage rollouts are stable per user and only grow when the percentage rises (unit tests).
+3. Segments can be created, edited and deleted, and a segment in use can't be deleted (curl).
+4. Saving targeting rejects invalid configs with a clear message (curl and browser).
+5. The preview shows which rule or split decided the result (browser).
+
+### Verification performed
+
+- `npm test` in `server/`: 20 tests pass. They cover on and off, rule order, AND conditions, missing attributes,
+  every operator, segments (including negate and unknown segments), determinism, flag-key-dependent bucketing,
+  bucket range, distribution within ±2% over 20,000 users, monotonic rollout, rule-scoped rollout, and multivariate values.
+- curl: 400 for a multivariate flag with one variant, a segment that refers to a segment, an unknown segment,
+  weights that don't sum to 100, and an unknown variant. Saving targeting returns version 2. Enabling returns
+  version 3. Evaluate gives `rule:beta` for a beta user and `fallthrough` for others. Repeated evaluations match.
+  Deleting a segment in use returns 409. Another user gets 404 on evaluate and segments. The audit log has
+  `flag.targeting_updated`, `segment.created` and `segment.updated`.
+- Browser: `npm run build` passes. A rule saved from the editor is stored in the database. The preview returns
+  `rule <id>` for a matching user and `default split` for others. The segments page loads.
+- Not yet checked in the browser: creating or editing a segment from the UI, and creating a multivariate flag
+  from the UI. Both use the same endpoints that curl tested.
+
+### Known gaps (planned for later)
+
+- The preview shows raw rule ids. A friendlier label (rule number) is a small follow-up.
+- Targeting changes are not yet visible in the flags table, which shows only on or off.
+- No "rule usage" or rollout history view yet.
+- Percentages are whole numbers, which limits how finely a rollout can be set.
+
+### Interview answers
+
+- **How does a user always land in the same group?** A hash of the flag key and user id gives a stable number,
+  so no assignment has to be stored. The same input always gives the same bucket.
+- **Why does raising a rollout not move users between variants?** The weights are cumulative in a fixed order.
+  Raising one percentage only extends the range that its variant covers.
+- **Why keep the evaluator pure?** It can be tested without a database, and the SDK can run the same code.
+- **How do you stop a segment delete from breaking flags?** The server searches the rules for references first,
+  and returns 409 if any exist.
+
 <!-- Later phases are added below in the same format as Phase 0. -->

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api'
 import Shell from '../components/Shell'
 import ProjectTabs from '../components/ProjectTabs'
+import TargetingEditor from '../components/TargetingEditor'
 import { Toggle } from './FlagsPage'
 
 const inputClass =
@@ -12,6 +13,8 @@ export default function FlagPage() {
   const { projectId, flagId } = useParams()
   const navigate = useNavigate()
   const [data, setData] = useState(null)
+  const [segments, setSegments] = useState([])
+  const [targetEnvId, setTargetEnvId] = useState(null)
   const [edit, setEdit] = useState({ name: '', description: '' })
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -20,10 +23,14 @@ export default function FlagPage() {
     api(`/projects/${projectId}/flags`)
       .then((res) => {
         setData(res)
+        setTargetEnvId(res.environments[0]?.id ?? null)
         const flag = res.flags.find((f) => f.id === flagId)
         if (flag) setEdit({ name: flag.name, description: flag.description })
       })
       .catch((err) => setError(err.message))
+    api(`/projects/${projectId}/segments`)
+      .then((res) => setSegments(res.segments))
+      .catch(() => {})
   }, [projectId, flagId])
 
   const flag = data?.flags.find((f) => f.id === flagId)
@@ -58,12 +65,7 @@ export default function FlagPage() {
         method: 'PUT',
         body: { enabled },
       })
-      setData((prev) => ({
-        ...prev,
-        flags: prev.flags.map((f) =>
-          f.id === flagId ? { ...f, states: { ...f.states, [envId]: res.state } } : f
-        ),
-      }))
+      mergeState(envId, res.state)
     } catch (err) {
       setError(err.message)
       setData((prev) => ({
@@ -73,6 +75,16 @@ export default function FlagPage() {
         ),
       }))
     }
+  }
+
+  // Keeps the environment's full state (rules included) after a save, without losing other fields.
+  function mergeState(envId, state) {
+    setData((prev) => ({
+      ...prev,
+      flags: prev.flags.map((f) =>
+        f.id === flagId ? { ...f, states: { ...f.states, [envId]: { ...f.states[envId], ...state } } } : f
+      ),
+    }))
   }
 
   async function remove() {
@@ -112,13 +124,18 @@ export default function FlagPage() {
     )
   }
 
+  const targetEnv = data.environments.find((e) => e.id === targetEnvId)
+  const targetState = flag.states[targetEnvId]
+
   return (
     <Shell>
       <Link to={`/projects/${projectId}/flags`} className="text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100">
         ← Flags
       </Link>
       <h1 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">{flag.name}</h1>
-      <p className="font-mono text-sm text-slate-500 dark:text-slate-400">{flag.key}</p>
+      <p className="font-mono text-sm text-slate-500 dark:text-slate-400">
+        {flag.key} · {flag.kind === 'multivariate' ? 'multivariate' : 'boolean'}
+      </p>
       <ProjectTabs projectId={projectId} />
 
       <section className="mt-6">
@@ -157,6 +174,44 @@ export default function FlagPage() {
             )
           })}
         </ul>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="font-medium text-slate-900 dark:text-slate-100">Targeting</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Choose who gets which variant in each environment. Targeting only applies while the flag is on.
+        </p>
+        <div role="group" aria-label="Targeting environment" className="mt-3 inline-flex overflow-hidden rounded-md ring-1 ring-slate-300 dark:ring-slate-700">
+          {data.environments.map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              aria-pressed={e.id === targetEnvId}
+              onClick={() => setTargetEnvId(e.id)}
+              className={`px-3 py-1.5 text-sm capitalize ${
+                e.id === targetEnvId
+                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                  : 'bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {e.name}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4">
+          {targetEnv && targetState && (
+            <TargetingEditor
+              key={targetEnvId}
+              projectId={projectId}
+              flagId={flagId}
+              environment={targetEnv}
+              flag={flag}
+              state={targetState}
+              segmentKeys={segments.map((s) => s.key)}
+              onSaved={(state) => mergeState(targetEnvId, state)}
+            />
+          )}
+        </div>
       </section>
 
       <section className="mt-8 rounded-xl bg-white p-5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
