@@ -1,0 +1,202 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1120" width="1600" height="1120" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#15803d"/>
+    </marker>
+  </defs>
+
+  <!-- Background and title -->
+  <rect x="0" y="0" width="1600" height="1120" fill="#f8fafc"/>
+  <text x="800" y="50" text-anchor="middle" font-size="30" font-weight="700" fill="#0f172a">Flagship: system architecture</text>
+  <text x="800" y="80" text-anchor="middle" font-size="16" fill="#475569">Solid arrows: requests and data. Dashed arrows: live updates and counts. Red: publishes. Green: jobs.</text>
+
+  <!-- ============ CLIENTS (left) ============ -->
+  <text x="40" y="115" font-size="15" font-weight="700" fill="#64748b">CLIENTS</text>
+
+  <rect x="40" y="130" width="260" height="120" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="170" y="165" text-anchor="middle" font-size="18" font-weight="700" fill="#0c4a6e">Dashboard (React)</text>
+  <text x="170" y="190" text-anchor="middle" font-size="13" fill="#0c4a6e">Vite + Tailwind</text>
+  <text x="170" y="210" text-anchor="middle" font-size="13" fill="#0c4a6e">Sign-in, projects, flags,</text>
+  <text x="170" y="228" text-anchor="middle" font-size="13" fill="#0c4a6e">rules, audit, monitoring</text>
+
+  <rect x="40" y="300" width="260" height="150" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="170" y="335" text-anchor="middle" font-size="18" font-weight="700" fill="#0c4a6e">Customer app + SDK</text>
+  <text x="170" y="360" text-anchor="middle" font-size="13" fill="#0c4a6e">flagship-feature-flags (npm)</text>
+  <text x="170" y="380" text-anchor="middle" font-size="13" fill="#0c4a6e">Downloads rules once</text>
+  <text x="170" y="398" text-anchor="middle" font-size="13" fill="#0c4a6e">Decides flags locally</text>
+  <text x="170" y="416" text-anchor="middle" font-size="13" fill="#0c4a6e">Socket.IO client, counts</text>
+
+  <rect x="40" y="490" width="260" height="110" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="2"/>
+  <text x="170" y="525" text-anchor="middle" font-size="18" font-weight="700" fill="#0c4a6e">Demo site</text>
+  <text x="170" y="550" text-anchor="middle" font-size="13" fill="#0c4a6e">Vite page using the SDK</text>
+  <text x="170" y="570" text-anchor="middle" font-size="13" fill="#0c4a6e">Paste key, see live flags</text>
+
+  <!-- ============ EDGE (top middle) ============ -->
+  <rect x="380" y="130" width="250" height="120" rx="12" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+  <text x="505" y="165" text-anchor="middle" font-size="18" font-weight="700" fill="#4c1d95">nginx (web container)</text>
+  <text x="505" y="190" text-anchor="middle" font-size="13" fill="#4c1d95">Serves dashboard files</text>
+  <text x="505" y="210" text-anchor="middle" font-size="13" fill="#4c1d95">/api and /socket.io</text>
+  <text x="505" y="228" text-anchor="middle" font-size="13" fill="#4c1d95">forwarded to the API</text>
+
+  <!-- ============ API (center) ============ -->
+  <rect x="380" y="290" width="520" height="430" rx="14" fill="#ffffff" stroke="#15803d" stroke-width="2.5"/>
+  <text x="640" y="318" text-anchor="middle" font-size="19" font-weight="700" fill="#14532d">API server (Express 5), one or more instances</text>
+
+  <rect x="400" y="335" width="480" height="62" rx="8" fill="#dcfce7" stroke="#86efac"/>
+  <text x="640" y="358" text-anchor="middle" font-size="14" font-weight="700" fill="#14532d">Middleware (every request)</text>
+  <text x="640" y="380" text-anchor="middle" font-size="12" fill="#14532d">JSON and cookie parsing · requireAuth (JWT) · requireSdkKey (SHA-256 lookup) · rate limits</text>
+
+  <rect x="400" y="410" width="232" height="100" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="516" y="432" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Dashboard routes</text>
+  <text x="516" y="452" text-anchor="middle" font-size="12" fill="#14532d">auth, projects, flags,</text>
+  <text x="516" y="469" text-anchor="middle" font-size="12" fill="#14532d">segments, schedules,</text>
+  <text x="516" y="486" text-anchor="middle" font-size="12" fill="#14532d">audit, rollback, monitoring</text>
+
+  <rect x="648" y="410" width="232" height="100" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="764" y="432" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">SDK routes</text>
+  <text x="764" y="452" text-anchor="middle" font-size="12" fill="#14532d">GET /sdk/flags (ruleset)</text>
+  <text x="764" y="469" text-anchor="middle" font-size="12" fill="#14532d">POST /sdk/evaluations (counts)</text>
+  <text x="764" y="486" text-anchor="middle" font-size="12" fill="#14532d">POST .../evaluate (preview)</text>
+
+  <rect x="400" y="525" width="480" height="82" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="640" y="547" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Services (business logic)</text>
+  <text x="640" y="567" text-anchor="middle" font-size="12" fill="#14532d">auth · projects (SDK keys) · flags (transactions + audit)</text>
+  <text x="640" y="584" text-anchor="middle" font-size="12" fill="#14532d">targeting · evaluator · flagCache · schedules · kill · rollback</text>
+
+  <rect x="400" y="620" width="480" height="82" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="640" y="642" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Evaluator (same code in SDK)</text>
+  <text x="640" y="662" text-anchor="middle" font-size="12" fill="#14532d">Off variant → rules top to bottom → rollout</text>
+  <text x="640" y="680" text-anchor="middle" font-size="12" fill="#14532d">bucket = SHA-256(flagKey:userId) first 4 bytes mod 100</text>
+
+  <!-- ============ REALTIME (top right) ============ -->
+  <rect x="1000" y="290" width="300" height="150" rx="12" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+  <text x="1150" y="318" text-anchor="middle" font-size="17" font-weight="700" fill="#78350f">Socket.IO (realtime.js)</text>
+  <text x="1150" y="342" text-anchor="middle" font-size="13" fill="#78350f">One room per environment: env:&lt;id&gt;</text>
+  <text x="1150" y="362" text-anchor="middle" font-size="13" fill="#78350f">Subscribes to Redis flags:changed</text>
+  <text x="1150" y="382" text-anchor="middle" font-size="13" fill="#78350f">Sends "flags:changed" to SDK sockets</text>
+  <text x="1150" y="410" text-anchor="middle" font-size="12" fill="#92400e">Each API instance listens, so all SDKs hear changes</text>
+
+  <!-- ============ REDIS (right middle) ============ -->
+  <rect x="1000" y="500" width="560" height="230" rx="14" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+  <text x="1280" y="528" text-anchor="middle" font-size="19" font-weight="700" fill="#7f1d1d">Redis 7 (temporary, fast, in memory)</text>
+  <text x="1280" y="548" text-anchor="middle" font-size="12" fill="#7f1d1d">Used for these seven jobs only. Never the source of truth.</text>
+
+  <rect x="1020" y="565" width="256" height="50" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+  <text x="1148" y="586" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">1. Flag cache</text>
+  <text x="1148" y="604" text-anchor="middle" font-size="11" fill="#7f1d1d">env config, 1 hour TTL, delete on write</text>
+
+  <rect x="1290" y="565" width="256" height="50" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+  <text x="1418" y="586" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">2. Change messages</text>
+  <text x="1418" y="604" text-anchor="middle" font-size="11" fill="#7f1d1d">pub/sub channel flags:changed</text>
+
+  <rect x="1020" y="622" width="256" height="50" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+  <text x="1148" y="643" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">3. Live buckets</text>
+  <text x="1148" y="661" text-anchor="middle" font-size="11" fill="#7f1d1d">10 s counts, expire after 3 min</text>
+
+  <rect x="1290" y="622" width="256" height="50" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+  <text x="1418" y="643" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">4. Pending counts (hash)</text>
+  <text x="1418" y="661" text-anchor="middle" font-size="11" fill="#7f1d1d">evals:pending, HINCRBY, RENAME</text>
+
+  <rect x="1020" y="679" width="256" height="40" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+  <text x="1148" y="695" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">5. Rate-limit counters</text>
+  <text x="1148" y="711" text-anchor="middle" font-size="11" fill="#7f1d1d">rl:auth:ip, rl:login-fail:email</text>
+
+  <rect x="1290" y="679" width="256" height="40" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+  <text x="1418" y="695" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">6. BullMQ job queue</text>
+  <text x="1418" y="711" text-anchor="middle" font-size="11" fill="#7f1d1d">delayed and repeating jobs</text>
+
+  <rect x="1020" y="700" width="526" height="26" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+  <text x="1283" y="718" text-anchor="middle" font-size="11" fill="#7f1d1d">7. Mid-flush claims: batches renamed to evals:flushing / evals:processing keys while the worker saves them</text>
+
+  <!-- ============ WORKER (bottom middle) ============ -->
+  <rect x="380" y="770" width="520" height="210" rx="14" fill="#ffffff" stroke="#0f766e" stroke-width="2.5"/>
+  <text x="640" y="798" text-anchor="middle" font-size="19" font-weight="700" fill="#134e4a">Worker process (BullMQ 5), separate from the API</text>
+  <rect x="400" y="812" width="480" height="60" rx="8" fill="#ccfbf1" stroke="#5eead4"/>
+  <text x="640" y="834" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">apply-schedule (delayed, one per scheduled change)</text>
+  <text x="640" y="854" text-anchor="middle" font-size="12" fill="#134e4a">Claims the row (pending to done), then applies the change through the normal flag path</text>
+  <rect x="400" y="880" width="480" height="48" rx="8" fill="#ccfbf1" stroke="#5eead4"/>
+  <text x="640" y="901" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">flush-evaluations (repeating, every 60 s)</text>
+  <text x="640" y="919" text-anchor="middle" font-size="12" fill="#134e4a">Moves Redis counts into evaluation_counts in PostgreSQL</text>
+  <rect x="400" y="936" width="480" height="30" rx="8" fill="#ccfbf1" stroke="#5eead4"/>
+  <text x="640" y="956" text-anchor="middle" font-size="12" fill="#134e4a">prune-refresh-tokens (repeating, every 24 h): deletes expired tokens</text>
+
+  <!-- ============ POSTGRESQL (bottom right) ============ -->
+  <rect x="1000" y="770" width="560" height="260" rx="14" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.5"/>
+  <text x="1280" y="798" text-anchor="middle" font-size="19" font-weight="700" fill="#1e3a8a">PostgreSQL 17 (permanent, source of truth)</text>
+  <text x="1280" y="818" text-anchor="middle" font-size="12" fill="#1e3a8a">Hosted option: Neon (same SQL, needs sslmode=require)</text>
+  <text x="1020" y="848" font-size="13" fill="#1e3a8a">users · refresh_tokens (hashed) · projects</text>
+  <text x="1020" y="868" font-size="13" fill="#1e3a8a">environments (sdk_key_hash, prefix)</text>
+  <text x="1020" y="888" font-size="13" fill="#1e3a8a">flags (key, kind, variants)</text>
+  <text x="1020" y="908" font-size="13" fill="#1e3a8a">flag_states (per environment: enabled, version,</text>
+  <text x="1020" y="926" font-size="13" fill="#1e3a8a">   off variant, rules, fallthrough)</text>
+  <text x="1020" y="946" font-size="13" fill="#1e3a8a">segments · audit_logs (before, after snapshots)</text>
+  <text x="1020" y="966" font-size="13" fill="#1e3a8a">flag_schedules (pending, done, cancelled, failed)</text>
+  <text x="1020" y="986" font-size="13" fill="#1e3a8a">evaluation_counts (per minute, per variant)</text>
+  <text x="1020" y="1010" font-size="12" font-weight="700" fill="#1e3a8a">Transactions: flag change and its audit entry commit together</text>
+
+  <!-- ============ SDK-facing and dashboard arrows ============ -->
+  <!-- Dashboard to nginx -->
+  <line x1="300" y1="190" x2="380" y2="190" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="340" y="182" text-anchor="middle" font-size="11" fill="#334155">HTTPS</text>
+  <!-- nginx to API -->
+  <line x1="505" y1="250" x2="505" y2="290" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="520" y="275" font-size="11" fill="#334155">/api/*</text>
+
+  <!-- SDK to API (ruleset and counts) -->
+  <path d="M 300 340 L 360 340 L 360 470 L 380 470" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="330" y="330" text-anchor="middle" font-size="11" fill="#334155">GET rules</text>
+  <text x="330" y="462" text-anchor="middle" font-size="11" fill="#334155">POST counts</text>
+
+  <!-- Socket.IO to SDK (live updates) -->
+  <path d="M 1000 360 L 930 360 L 930 330 L 300 330" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="850" y="350" text-anchor="middle" font-size="11" fill="#78350f">live "flags:changed" (socket)</text>
+
+  <!-- Demo to API -->
+  <path d="M 300 545 L 350 545 L 350 500 L 380 500" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- API to Socket.IO -->
+  <line x1="900" y1="365" x2="1000" y2="365" stroke="#334155" stroke-width="2"/>
+  <text x="950" y="356" text-anchor="middle" font-size="11" fill="#334155">attaches</text>
+
+  <!-- API publishes to Redis channel -->
+  <path d="M 900 600 L 1000 600" fill="none" stroke="#b91c1c" stroke-width="2.5" marker-end="url(#arrowRed)"/>
+  <text x="950" y="592" text-anchor="middle" font-size="11" fill="#b91c1c">cache, publish,</text>
+  <text x="950" y="612" text-anchor="middle" font-size="11" fill="#b91c1c">counts, limits</text>
+
+  <!-- Redis to Socket.IO: subscriber -->
+  <path d="M 1150 500 L 1150 440" fill="none" stroke="#b91c1c" stroke-width="2.5" marker-end="url(#arrowRed)"/>
+  <text x="1165" y="478" font-size="11" fill="#b91c1c">subscribe flags:changed</text>
+
+  <!-- API to PostgreSQL -->
+  <path d="M 900 690 L 960 690 L 960 900 L 1000 900" fill="none" stroke="#1d4ed8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="938" y="800" text-anchor="end" font-size="11" fill="#1d4ed8" transform="rotate(-90 938 800)">SQL (pg pool)</text>
+
+  <!-- Worker to Redis (jobs, counts) -->
+  <path d="M 900 850 L 960 850 L 960 740 L 1000 740" fill="none" stroke="#15803d" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <text x="975" y="800" font-size="11" fill="#15803d">jobs and counts</text>
+
+  <!-- Worker to PostgreSQL -->
+  <line x1="900" y1="940" x2="1000" y2="940" stroke="#15803d" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <text x="950" y="932" text-anchor="middle" font-size="11" fill="#15803d">schedules, saves</text>
+
+  <!-- API to Redis (publish) label anchor -->
+  <text x="1280" y="1060" text-anchor="middle" font-size="14" fill="#334155">Request flow for a flag change: dashboard → nginx → API → PostgreSQL (transaction + audit) → cache cleared → Redis publish → Socket.IO → SDK reloads rules</text>
+
+  <!-- Legend -->
+  <rect x="40" y="950" width="260" height="130" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="60" y="975" font-size="13" font-weight="700" fill="#0f172a">Legend</text>
+  <line x1="60" y1="995" x2="100" y2="995" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="110" y="999" font-size="12" fill="#334155">request or data</text>
+  <line x1="60" y1="1017" x2="100" y2="1017" stroke="#334155" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="110" y="1021" font-size="12" fill="#334155">live update / counts</text>
+  <line x1="60" y1="1039" x2="100" y2="1039" stroke="#b91c1c" stroke-width="2.5"/>
+  <text x="110" y="1043" font-size="12" fill="#334155">Redis (publish, cache)</text>
+  <line x1="60" y1="1061" x2="100" y2="1061" stroke="#15803d" stroke-width="2.5"/>
+  <text x="110" y="1065" font-size="12" fill="#334155">worker jobs</text>
+</svg>
