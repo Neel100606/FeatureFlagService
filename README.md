@@ -3,7 +3,7 @@
 Flagship lets a developer create feature flags, control them from a web dashboard,
 and see changes reach their website in real time through a Node SDK.
 
-> Status: Phase 0 (setup). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
+> Status: Phase 1 (accounts and projects). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
 
 ## Repository layout
 
@@ -26,7 +26,8 @@ FeatureFlagService/
 
 ## First-time setup
 
-1. Copy the environment file:
+1. Copy the environment file, then open `.env` and replace `JWT_SECRET` with a long random value
+   (for example, `node -p "require('crypto').randomBytes(48).toString('hex')"`):
 
 ```powershell
 Copy-Item .env.example .env
@@ -38,15 +39,22 @@ Copy-Item .env.example .env
 docker compose up -d
 ```
 
-3. Install and start the server (terminal 1):
+3. Install dependencies and create the database tables (run once, and again after new migrations):
 
 ```powershell
 cd server
 npm install
+npm run migrate
+```
+
+4. Start the server (terminal 1):
+
+```powershell
+cd server
 npm run dev
 ```
 
-4. Install and start the client (terminal 2):
+5. Install and start the client (terminal 2):
 
 ```powershell
 cd client
@@ -54,9 +62,9 @@ npm install
 npm run dev
 ```
 
-5. Open http://localhost:5173. The page should show the API, PostgreSQL and Redis as up.
+6. Open http://localhost:5173. Create an account, then create a project.
 
-You can also check the server directly at http://localhost:4000/health.
+The server health check is at http://localhost:4000/health.
 
 ## Stop everything
 
