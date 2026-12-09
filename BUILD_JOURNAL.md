@@ -396,4 +396,117 @@ produces a question that interviewers ask.
 - **How do you stop a segment delete from breaking flags?** The server searches the rules for references first,
   and returns 409 if any exist.
 
+## Phase 4: SDK and real-time updates
+
+### What
+
+- **`GET /sdk/flags`:** returns one environment's full ruleset: every flag's state, rules and rollouts,
+  plus the project's segments. It's authenticated with the environment's SDK key, sent as a bearer token.
+  A wrong or missing key gets 401. A rotated key stops working at once.
+- **`flagship-sdk` package (`sdk/`):** `new FlagshipClient({ sdkKey })`, `await ready()`, then
+  `isEnabled`, `variant`, `getValue` and `explain`. Every decision is made locally from the loaded
+  ruleset, so checks never wait on the network.
+- **Real-time updates:** the SDK keeps a Socket.IO connection, authenticated with its key, and joins a room for
+  its environment. When a flag changes, the server publishes on the Redis channel `flags:changed`. Every server
+  instance subscribes and sends `flags:changed` to its own sockets in that room. The SDK then reloads the ruleset.
+- **Polling fallback:** when the socket drops, the SDK polls `/sdk/flags` every 30 seconds. On reconnect it
+  reloads once to catch anything it missed.
+- **Demo app (`demo-app/`):** a Vite page linked to `../sdk` with `file:../sdk`. It shows two flags and the
+  connection status, and updates when a flag changes.
+- **Migration:** `004_sdk.sql` adds an index on `environments.sdk_key_hash`, so each SDK request finds its
+  environment without a full scan.
+
+### Why
+
+- **The SDK evaluates locally.** A flag check that makes a network call adds latency to every page view,
+  and it fails whenever the server is down. Downloading the rules once and deciding in memory avoids both.
+  The cost is that the rules are a copy, so they can be a few seconds behind. The real-time channel keeps
+  that gap small.
+- **The message carries no flag data.** The Redis message and the socket event only say "environment X
+  changed". The SDK then fetches the ruleset again. There is only one source of truth, and a stale or
+  reordered message can't install old rules.
+- **Redis pub/sub between instances, not a Socket.IO adapter.** Each instance only needs to forward
+  messages to its own sockets. That keeps the design visible and avoids depending on an adapter's internals.
+  The channel is the same one the cache invalidation already uses, so each write publishes once.
+- **One room per environment.** A flag changed in dev doesn't wake SDKs in prod. The server only sends
+  updates to sockets that joined the room for the changed environment.
+- **Polling as the fallback, not the main path.** Polling every few seconds for thousands of clients would
+  load the database. Sockets are the normal path, and polling only covers the outage case.
+- **Reload after a signal, not a diff.** Sending full rules over the socket would mean the SDK has to
+  apply partial updates correctly. A reload costs one small request per change, which is simpler and safe.
+- **Browser CORS for `/sdk` only.** The demo runs on another origin, so `/sdk` allows any origin. That's safe
+  because the key can only read one environment's flags, which the SDK already needs. The `/api` routes
+  keep their own rules.
+
+### Problems found and fixed while testing
+
+- **`fetch` called on the wrong object.** The SDK called `this.#options.fetch(...)`, which makes the options
+  object `this`. Node accepts that, but browsers throw "Illegal invocation". The unit tests passed because
+  Node allowed it. A regression test now uses a fetch that rejects the wrong `this`.
+- **Node's crypto in the browser.** The evaluator's bucketing used `node:crypto`, which the browser doesn't
+  have. Web Crypto's `subtle.digest` is async, and that would make every flag check async. So the evaluator
+  now uses a small synchronous SHA-256 in plain JavaScript (`src/evaluator/sha256.js`). A test checks its
+  output against Node's crypto, including multi-byte text and padding edge cases, so server and browser
+  compute identical buckets.
+- **The page hid the failure.** The demo's three-second redraw overwrote the error text, so the page showed
+  its default values as if they were real. The demo now shows "Loading flags..." or the error until the first
+  load succeeds, and the SDK exposes `lastError`.
+- **Stale Vite cache.** Vite pre-bundles linked packages, so the browser kept running the old code after the
+  fix. Clearing `node_modules/.vite` and restarting with `--force` fixed it. Worth remembering for any
+  `file:` dependency.
+
+### Decisions
+
+| Decision | Alternatives considered | Reason |
+|---|---|---|
+| Ruleset fetched once, decisions local | Server call per check | No latency per check, and works through server outages |
+| Socket.IO with a Redis channel between instances | Socket.IO Redis adapter, or SSE | The adapter does more than this needs. A plain channel keeps the fan-out explicit |
+| Signal, then reload over HTTP | Send full rules over the socket | One source of truth, and no partial-update logic in the SDK |
+| Rooms per environment | One room for the whole project | Prod changes shouldn't reach dev clients, and it limits the fan-out |
+| Polling every 30 seconds as fallback | Polling as the main path | Sockets scale better and cost less database load |
+| Synchronous SHA-256 in the evaluator | Web Crypto (async), or a bundler polyfill | Keeps decisions synchronous, and no build-time polyfill is needed |
+| Evaluator copied into `sdk/`, guarded by a test | A shared npm package, or a build step | The SDK installs from npm without the server repo. The test stops the copies drifting apart |
+| `/sdk` allows any origin | Allow only the demo's origin | The SDK runs on any customer's site, so origins can't be listed in advance |
+
+### Done when
+
+1. Toggling a flag in the dashboard changes the demo app within a few seconds (checked in the browser: the
+   change appeared about 0.2 seconds after the API call finished, and the dashboard toggle reached the page too).
+2. A change made on one server instance reaches an SDK connected to another instance (checked: 61 ms).
+3. When the socket drops, the SDK falls back to polling, keeps answering from its copy, and catches up on
+   reconnect (checked by stopping one instance and restarting it).
+4. A rotated key stops working at once (checked: 401 for the old key, 200 for the new one).
+
+### Verification performed
+
+- `npm test` in `sdk/`: 13 tests pass. They cover loading with the bearer key, local decisions with no extra
+  requests, defaults for unknown flags, the same variant for the same user, keeping the last good ruleset on
+  failure, clear errors for a bad key, the browser `this` regression, and the evaluator copy matching the server.
+- `npm test` in `server/`: 22 tests pass, including the SHA-256 checks against Node's crypto.
+- The Phase 0 to 3 smoke test (18 checks) still passes after the Phase 4 changes.
+- curl: valid key 200 with the ruleset, bad or missing key 401, CORS preflight 204 with `*`.
+- Browser: the demo shows `live`, the dashboard toggle reaches the page, and the demo builds with `npm run build`.
+
+### Known gaps (planned for later)
+
+- Socket connections aren't limited per key, so one key could open many sockets. Rate limiting is later.
+- Browser keys are public. The docs say so, and secret logic belongs on the server.
+- The SDK isn't published to npm yet. It's installed from `../sdk` for now.
+- The socket's room join runs a database lookup per connection. That's fine at this scale, and it could be cached.
+- Graceful shutdown was checked by reading the code, not by a signal test on Windows.
+
+### Interview answers
+
+- **How does a flag change reach a website in seconds?** The server writes to PostgreSQL, clears the cache, and
+  publishes on a Redis channel. Every server instance forwards the message to its SDK sockets. The SDK reloads
+  the rules, and the next check uses them.
+- **Why does the SDK decide locally?** A network call per check adds latency to every page and fails when the
+  server is down. Local decisions avoid both, and the rules only need a short refresh.
+- **What happens if the socket drops?** The SDK polls on an interval and keeps its last good rules. When the
+  socket reconnects, it reloads once to catch anything it missed.
+- **Why doesn't the Redis message contain the rules?** So there's one source of truth. A message can't install
+  stale rules, because the SDK always fetches the current ones.
+- **Why a synchronous hash in the evaluator?** Web Crypto is async, and making every check async would spread
+  promises through the app. A small pure SHA-256, checked against Node's, keeps checks synchronous in both places.
+
 <!-- Later phases are added below in the same format as Phase 0. -->

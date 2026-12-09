@@ -3,7 +3,7 @@
 Flagship lets a developer create feature flags, control them from a web dashboard,
 and see changes reach their website in real time through a Node SDK.
 
-> Status: Phase 3 (targeting rules, segments and rollouts). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
+> Status: Phase 4 (SDK and real-time updates). See [BUILD_JOURNAL.md](BUILD_JOURNAL.md) for the full build story.
 
 ## Repository layout
 
@@ -11,8 +11,8 @@ and see changes reach their website in real time through a Node SDK.
 FeatureFlagService/
 ├── client/          React + Tailwind dashboard (Vite)
 ├── server/          Express API, PostgreSQL, Redis
-├── sdk/             Node client SDK (placeholder until Phase 4)
-├── demo-app/        Small site that uses the SDK (placeholder until Phase 4)
+├── sdk/             flagship-sdk: client SDK for Node and browsers
+├── demo-app/        Small page that uses the SDK and updates live
 ├── docker-compose.yml
 ├── .env.example
 └── BUILD_JOURNAL.md
@@ -68,6 +68,13 @@ npm run dev
 6. Open http://localhost:5173. Create an account, then create a project.
 
 The server health check is at http://localhost:4000/health.
+
+## Try the SDK and the demo
+
+In the dashboard, copy the dev SDK key of a project, then follow [demo-app/README.md](demo-app/README.md).
+With the demo open, switch a flag on or off in the dashboard. The page changes within a second or so.
+
+SDK usage and API are in [sdk/README.md](sdk/README.md).
 
 ## Stop everything
 
