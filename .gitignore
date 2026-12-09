@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# environment files (real secrets never get committed)
+.env
+.env.local
+.env.*.local
+
+# build output
+dist/
+build/
+coverage/
+
+# logs
+*.log
+npm-debug.log*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
