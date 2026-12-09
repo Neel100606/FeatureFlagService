@@ -1,5 +1,6 @@
 import cookieParser from "cookie-parser";
 import express from "express";
+import { config } from "./config.js";
 import { checkDatabase } from "./db.js";
 import { checkRedis } from "./redis.js";
 import { errorHandler } from "./middleware/errorHandler.js";
@@ -12,6 +13,10 @@ import scheduleRoutes from "./routes/schedules.routes.js";
 import opsRoutes from "./routes/ops.routes.js";
 
 export const app = express();
+
+// Behind a reverse proxy (the dashboard container), the client address is in X-Forwarded-For.
+// Trust only the number of proxy hops set by TRUST_PROXY, so rate limits see the real client.
+if (config.trustProxy) app.set("trust proxy", config.trustProxy);
 
 app.use(express.json());
 app.use(cookieParser());

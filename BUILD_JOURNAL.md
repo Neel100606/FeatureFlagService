@@ -778,4 +778,120 @@ produces a question that interviewers ask.
 - **What happens when Redis is down?** Sign-in still works, and the limits are off until Redis returns. That's a choice:
   the service stays up for users, and the limits are a second line of defence.
 
+## Phase 7 (completed against the plan): integration tests and load test
+
+Phase 7 was first built against the wrong scope. The entry above covers sign-in limits and CI, which the journal had
+deferred to "Phase 7". The plan's Phase 7 is *Quality and deployment*: integration tests, CI, and a k6 load test. CI was
+already in place. The integration tests and the load test were built afterward, and this entry records them.
+
+### What
+
+- **API integration tests** (`server/test/integration/api.test.js`). The real Express app on a local port, with the real
+  PostgreSQL and Redis. Seven tests: sign-up and a project with three environments, flags starting off and toggling with
+  the SDK config refreshed at once, targeting that gives the same answer for the same user, the audit log entry for each
+  change, rollback, SDK key handling, and project isolation between users.
+- **SDK integration test** (`sdk/test/integration.test.js`). The SDK connects to a running server, loads its flags, sees a
+  dashboard change over the socket, and sends its counts. It runs only when `FLAGSHIP_URL` is set.
+- **CI job** that starts the API against real PostgreSQL and Redis and runs the SDK integration test against it.
+- **k6 load test** of `GET /sdk/flags` (`load-test/sdk-flags.js`), with results in `load-test/RESULTS.md`.
+
+### Why
+
+- **Integration tests run the real app, not mocks.** The places that break in this project are the joins between parts:
+  the cache refresh after a toggle, the SDK key lookup, the audit entry written in the same transaction. Mocks would
+  test none of that.
+- **Each test run makes its own user and project.** Runs can't interfere with each other, and the tests can run against a
+  developer's database without cleaning it up.
+- **The SDK test uses the SDK's own client.** It checks the public behaviour a user relies on: the first load, the realtime
+  update, and the counts.
+- **Load test measures the endpoint every SDK calls.** `GET /sdk/flags` is the cost that grows with the number of SDKs, so it
+  is the number to know.
+
+### Load test results
+
+| Target | Achieved | p95 | Failed |
+|---:|---:|---:|---:|
+| 200 req/s | 197 req/s | 3.1 ms | 0% |
+| 1,000 req/s | 991 req/s | 3.2 ms | 0% |
+| 2,000 req/s | 1,982 req/s | 5.4 ms | 0% |
+| 4,000 req/s | 1,765 req/s | 2.2 s | 0.5% |
+
+The API breaks between 2,000 and 4,000 requests per second on this laptop, with one Node process and the load generator on
+the same machine. These are floor numbers for this code, not a capacity claim.
+
+### Problems found while testing
+
+- **A limit that blocked my own tests.** The per-IP sign-in limit from the end-to-end run was still active, so the SDK
+  integration test got "Too many attempts". The limit is working as designed. The README now says how to clear it locally.
+- **Ports held by old dev servers.** Two Vite dev servers from earlier phases still held ports 5173 and 5174, so the browser
+  tested them rather than the containers. Stopping them and re-testing against the containers exposed the next problem.
+
+## Phase 8: Polish and portfolio
+
+### What
+
+- **Full stack in Docker.** `docker compose up --build` starts PostgreSQL, Redis, a one-off migration job, the API, the
+  background worker, the dashboard (nginx, which also forwards `/api` and `/socket.io` to the API), and the demo site.
+- **Demo connects from the page.** The SDK key is pasted into the demo page and kept in that browser. It used to be fixed
+  at build time, so a fresh clone showed "Loading flags" forever.
+- **README:** architecture diagram, test table, load test summary, and a design trade-offs table.
+- **Error messages:** a network failure now says "Can't reach the server" instead of the browser's raw error.
+- **Trusted proxy setting.** Behind the dashboard's nginx, every request looked like it came from one address, so every user
+  shared one sign-in limit. `TRUST_PROXY=1` makes the API read the real client address from `X-Forwarded-For`. nginx sets
+  that header itself, so a client can't fake it.
+
+### Why
+
+- **Containers for the apps, not only the database.** The Phase 8 goal is that a stranger can clone, run one command and see
+  the demo. Running the apps only on the developer's machine doesn't meet that.
+- **nginx in front of the dashboard.** The browser sees one origin, so the httpOnly refresh cookie works without CORS.
+  This is the same setup the Vite dev proxy gives during development.
+- **Migration as its own job.** The API and the worker start only after the tables are ready, and a failed migration stops
+  the stack instead of letting the API run against an old schema.
+- **The key is pasted in the browser, not baked into the image.** A key in a build is a secret in the image, and it ties the
+  demo to one project. The bug was found because a stale `.env.local` file was copied into the image.
+
+### Problems found and fixed
+
+- **Vite could not resolve `socket.io-client` in the demo image.** The SDK's source was copied, but not its dependencies.
+  The image now installs the SDK's dependencies before building the demo.
+- **A key baked into the demo image.** `.dockerignore` excluded `.env` but not `.env.local`, so a key from an earlier project
+  went into the image, and the page showed that project's old variants. The ignore rules now exclude every `.env` file except
+  `.env.example`, and the image was rebuilt with no cache.
+- **Shell quoting.** Apostrophes in a `node -e` script again broke the shell. Scripts that contain prose now go through files.
+
+### Done when
+
+1. `docker compose up --build` starts every service. The migration exits 0, the API reports healthy, and the dashboard,
+   demo and worker start (checked).
+2. Toggling a flag changes the demo page within about a second (checked: the page changed to "Old checkout" at the time of the
+   API call, with the socket live).
+3. A stranger can clone and run it (checked in this checkout: the only input is `JWT_SECRET` in `.env`).
+4. **Not done:** publishing `flagship-sdk` 0.1.0 to npm, and recording the demo video. Publishing needs the owner's go-ahead,
+   and the video needs a person to record it.
+
+### Verification performed
+
+- Server: 38 tests pass (31 unit and 7 integration). SDK: 17 unit tests pass, plus the integration test against the containers.
+- Client: lint shows the one known Phase 1 warning, and the build passes.
+- Browser: the demo accepts a pasted key, shows the flags with the socket live, and updates within about a second of a toggle.
+- Load test: see the table above.
+
+### Known gaps
+
+- The demo video and the npm publish are not done.
+- The load test ran on one laptop with the load generator on the same machine. A separate machine would give better numbers.
+- Under Docker, all dashboard users share the nginx address, which the API trusts through `TRUST_PROXY`. A second proxy in front
+  of nginx would need `TRUST_PROXY=2`.
+- The sign-in limit still counts every attempt from one IP, so the integration tests and the demo setup can reach it on one machine.
+
+### Interview answers
+
+- **Why test against the real database?** The bugs in this project were in the joins between parts: the cache refresh, the key
+  lookup, the audit write in the same transaction. A mock would have passed and missed them.
+- **Why not put the SDK key in the demo's build?** A key in an image is a secret in the image, and it ties the demo to one
+  project. Pasting it in the browser keeps the image safe to share.
+- **What does the load test prove, and what does it not?** It shows one process on one laptop sustaining about 2,000 requests
+  per second with p95 under 6 ms. It doesn't show how the service behaves on several instances or under a real network.
+
 <!-- Later phases are added below in the same format as Phase 0. -->

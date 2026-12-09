@@ -11,6 +11,8 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET,
   accessTokenTtl: process.env.ACCESS_TOKEN_TTL || "15m",
   refreshTokenDays: Number(process.env.REFRESH_TOKEN_DAYS) || 7,
+  // Number of reverse-proxy hops in front of the API. 0 means none (local development).
+  trustProxy: Number(process.env.TRUST_PROXY) || 0,
 };
 
 if (!config.databaseUrl) {
