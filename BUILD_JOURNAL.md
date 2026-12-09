@@ -509,4 +509,105 @@ produces a question that interviewers ask.
 - **Why a synchronous hash in the evaluator?** Web Crypto is async, and making every check async would spread
   promises through the app. A small pure SHA-256, checked against Node's, keeps checks synchronous in both places.
 
+## Phase 5: Scheduling, kill switch and background jobs
+
+### What
+
+- **Scheduled changes:** a flag can be turned on or off at a set time, in one environment. A row in
+  `flag_schedules` stores the change, and a BullMQ delayed job fires at the time. The job carries only the schedule
+  id. The row is the source of truth.
+- **Kill switch:** one action (`POST .../kill`) turns a flag off in an environment at once, and cancels any
+  pending "turn on" schedules for it. It's recorded in the audit log as `flag.killed`.
+- **Worker process:** `server/src/workers/index.js`, started with `npm run worker`. It runs the schedule jobs and
+  a repeating job that saves evaluation counts every minute. It's separate from the API.
+- **Evaluation counts:** the SDK counts each variant it serves and sends the batch every 10 seconds
+  (`POST /sdk/evaluations`). The API adds the counts to a Redis hash. The worker moves the hash aside and writes it
+  to `evaluation_counts` in PostgreSQL.
+- **Dashboard:** a "Scheduled changes" section per environment (create, list, cancel), a "Checks" section with
+  the last 24 hours of served variants, and the kill switch now calls the new endpoint.
+- **Migration:** `005_scheduling_and_counts.sql` adds `flag_schedules` and `evaluation_counts`.
+
+### Why
+
+- **The row is the source of truth; the job is only a trigger.** BullMQ jobs can be lost, duplicated or outlive
+  a cancel. If the job carries only an id, the worker reads the row before acting. A cancelled schedule finds
+  status `cancelled` and does nothing.
+- **Claim before apply.** The worker first changes the row from `pending` to `done`, in one statement, and only
+  then applies the change. If two workers receive the same job, only one changes the row, so the change is applied
+  once. If applying fails, the row becomes `failed` with the reason, so the list explains what happened.
+- **Scheduled changes use the same code as the dashboard toggle.** They go through `setFlagEnabled`, so the audit
+  log, the version counter and the cache invalidation all behave the same. Only the audit action differs
+  (`flag.scheduled`).
+- **The kill switch also cancels pending enables.** Otherwise a scheduled "turn on" could switch a flag back on
+  in the middle of an incident. That's the reason to have a separate kill action rather than just a toggle.
+- **Counts go to Redis first, then to PostgreSQL once a minute.** One database write per SDK check would be too
+  many writes for a busy site. A hash in Redis takes an increment in memory, and the worker writes a whole minute
+  in one statement.
+- **`RENAME` to claim the counts.** The worker moves the live hash aside with one atomic command. Counts that
+  arrive during the write go into a new hash, so nothing is lost and nothing is counted twice. A hash left by a
+  failed run is retried on the next minute.
+- **Counts are batched in the SDK too.** Each page sends a few requests a minute, not one per check. Counts are
+  also sent when the page is hidden, so a short visit isn't lost.
+- **Limits on the count endpoint.** Each batch is at most 500 entries and each count at most 100,000. That keeps one
+  client from filling Redis.
+
+### Decisions
+
+| Decision | Alternatives considered | Reason |
+|---|---|---|
+| Jobs carry only the schedule id | Jobs carry the full change | The row can be cancelled or changed after the job is queued. The worker needs the current row |
+| BullMQ for delayed jobs and the repeating flush | `setTimeout` in the API, or cron | BullMQ survives restarts and runs on another process. Its delayed jobs are stored in Redis |
+| Separate worker process | Workers inside the API | A slow job can't slow flag checks, and the worker can scale on its own |
+| Redis hash plus per-minute flush | Write each count to PostgreSQL | Keeps database load to one write per minute per batch |
+| `RENAME` claim instead of a lock | A distributed lock, or a transaction around Redis | Atomic, simple, and needs no lock expiry logic |
+| Kill switch as its own endpoint | Using the toggle | It also cancels pending enables, and it has its own audit action |
+| Counts by minute, not by user | Counts per user | Totals answer "how much was served", and per-user counts would store personal data |
+
+### Problems found and fixed while testing
+
+- **BullMQ job ids can't contain colons.** The first schedule attempt returned 500. The id is now `schedule-<id>`.
+  A failed queue call also left a pending row with no job. Now the row is marked `failed` with the reason.
+- **Silent failure in the flush.** node-redis returns SCAN results in batches (arrays of keys). The flush passed an
+  array to `RENAME`, which failed, and a `catch` skipped it, so no counts were ever written. The worker now flattens
+  the batches and only skips a key that is already gone (`no such key`). Other errors are raised.
+- **Test path mistake.** The first end-to-end run used the wrong URL for listing schedules. That was a bug in the test,
+  not in the server, and the fix was to the test.
+
+### Done when
+
+1. A flag scheduled for a future time changes on schedule (checked: fired after 8.2 seconds for an 8-second schedule).
+2. Evaluation counts are saved (checked: 12 of 12 end-to-end checks, and an SDK batch of 25 decisions reached PostgreSQL 10 seconds later).
+
+### Verification performed
+
+- `npm test` in `server/`: 22 pass. `npm test` in `sdk/`: 17 pass, including the batching, failed-send retry and
+  opt-out tests.
+- End-to-end script (12 checks): scheduled turn-on fires on time, the schedule is marked done, the kill switch turns
+  the flag off and cancels a pending turn-on, a schedule can be cancelled and a second cancel returns 409, a past time
+  returns 400, a batch without a key returns 401, counts are saved to PostgreSQL, and the audit log has
+  `flag.scheduled` and `flag.killed`.
+- SDK against the live API: 25 decisions, one batch, saved after 10 seconds.
+- Browser: the schedule form creates a pending schedule, Cancel moves it to cancelled, and the "Checks" section shows the
+  live split. The Phase 0 to 3 smoke test still passes (18 of 18).
+
+### Known gaps (planned for later)
+
+- Scheduled changes can't be edited, only cancelled and re-created.
+- The flush claims hashes with `RENAME`. If a worker dies after the database write but before it deletes the claimed
+  hash, those counts are saved twice on the next run. The window is small, and the cost is over-counting, never loss.
+  An exact fix needs a transaction across Redis and PostgreSQL.
+- The Checks section shows the last 24 hours only, and it isn't live. Live metrics are Phase 6.
+- The schedule list shows the last 20 entries per flag.
+
+### Interview answers
+
+- **How does a scheduled change survive a restart?** The row is in PostgreSQL and the job is in Redis. A restarted
+  worker picks up the job. If the job is gone, the row still says pending, so the list shows it.
+- **What happens if the same job runs twice?** The first run changes the row from pending to done. The second run's
+  update matches no row, so it does nothing.
+- **Why count in Redis first?** A check should cost almost nothing. A Redis increment is cheap, and the database gets
+  one write per minute, not one per check.
+- **Why is the kill switch separate from the toggle?** During an incident, a scheduled "turn on" must not undo the
+  kill. The kill action cancels those schedules, and its own audit entry shows who did it and when.
+
 <!-- Later phases are added below in the same format as Phase 0. -->

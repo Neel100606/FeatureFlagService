@@ -3,8 +3,14 @@ import assert from "node:assert/strict";
 import { FlagshipClient } from "../src/index.js";
 
 // A fake server: serves a ruleset that a test can change, and counts requests.
+// POST /sdk/evaluations is recorded in state.posts. state.postFails makes those requests fail.
 function fakeFetch(state) {
   return async (url, options) => {
+    if (options.method === "POST") {
+      if (state.postFails) return new Response("down", { status: 503 });
+      state.posts.push(JSON.parse(options.body));
+      return new Response(null, { status: 202 });
+    }
     state.requests.push({ url, auth: options.headers.Authorization });
     if (state.reject) return new Response("nope", { status: 401 });
     if (state.fail) return new Response("boom", { status: 500 });
@@ -15,6 +21,7 @@ function fakeFetch(state) {
 function newState(overrides = {}) {
   return {
     requests: [],
+    posts: [],
     config: {
       environmentId: "env-1",
       segments: { beta: [{ attribute: "plan", operator: "eq", value: "pro" }] },
@@ -143,6 +150,61 @@ test("lastError records a failed load and clears after a good one", async () => 
   await flags.refresh();
   assert.equal(flags.lastError, null);
   flags.close();
+});
+
+const totalCounted = (posts, flagKey, variant) =>
+  posts.flatMap((p) => p.counts).filter((c) => c.flagKey === flagKey && (variant === undefined || c.variant === variant))
+    .reduce((sum, c) => sum + c.count, 0);
+
+test("decisions are counted and sent as one batch on flush", async () => {
+  const state = newState();
+  const flags = client(state);
+  await flags.ready();
+  for (let i = 0; i < 4; i++) flags.isEnabled("new-checkout", { userId: `u${i}`, attributes: { plan: "pro" } }); // all "on"
+  flags.isEnabled("new-checkout", { userId: "u9", attributes: { plan: "free" } }); // "off"
+  flags.variant("button-color", { userId: "u1" });
+  flags.getValue("no-such-flag", { userId: "u1" }); // unknown flags are not counted
+  flags.explain("new-checkout", { userId: "u1" }); // debugging calls are not counted
+
+  await flags.flush();
+  assert.equal(state.posts.length, 1, "one request for the whole batch");
+  assert.equal(totalCounted(state.posts, "new-checkout", "on"), 4);
+  assert.equal(totalCounted(state.posts, "new-checkout", "off"), 1);
+  assert.equal(totalCounted(state.posts, "button-color"), 1);
+  assert.equal(totalCounted(state.posts, "no-such-flag"), 0);
+  flags.close();
+});
+
+test("counts survive a failed send and go out on the next flush", async () => {
+  const state = newState({ postFails: true });
+  const flags = client(state);
+  await flags.ready();
+  flags.isEnabled("new-checkout", { userId: "u1", attributes: { plan: "pro" } });
+  await flags.flush(); // fails, counts are kept
+  state.postFails = false;
+  await flags.flush();
+  assert.equal(totalCounted(state.posts, "new-checkout", "on"), 1);
+  flags.close();
+});
+
+test("trackEvaluations: false sends nothing", async () => {
+  const state = newState();
+  const flags = client(state, { trackEvaluations: false });
+  await flags.ready();
+  flags.isEnabled("new-checkout", { userId: "u1", attributes: { plan: "pro" } });
+  await flags.flush();
+  flags.close();
+  assert.equal(state.posts.length, 0);
+});
+
+test("close() sends the counts that are still waiting", async () => {
+  const state = newState();
+  const flags = client(state);
+  await flags.ready();
+  flags.isEnabled("new-checkout", { userId: "u1", attributes: { plan: "pro" } });
+  flags.close();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(totalCounted(state.posts, "new-checkout", "on"), 1);
 });
 
 test("status and lastUpdated reflect the load", async () => {

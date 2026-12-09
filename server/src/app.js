@@ -8,6 +8,7 @@ import projectRoutes from "./routes/projects.routes.js";
 import flagRoutes from "./routes/flags.routes.js";
 import segmentRoutes from "./routes/segments.routes.js";
 import sdkRoutes from "./routes/sdk.routes.js";
+import scheduleRoutes from "./routes/schedules.routes.js";
 
 export const app = express();
 
@@ -39,6 +40,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/projects/:projectId", flagRoutes);
 app.use("/api/projects/:projectId", segmentRoutes);
+app.use("/api/projects/:projectId", scheduleRoutes);
 app.use("/sdk", sdkRoutes);
 
 app.use((req, res) => {

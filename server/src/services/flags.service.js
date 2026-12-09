@@ -170,7 +170,8 @@ export async function deleteFlag(ownerId, projectId, flagId) {
 }
 
 // Turns a flag on or off in one environment. Turning it off is the kill switch.
-export async function setFlagEnabled(ownerId, projectId, flagId, environmentId, enabled) {
+// `action` names the audit entry: flag.toggled (dashboard), flag.scheduled or flag.killed.
+export async function setFlagEnabled(ownerId, projectId, flagId, environmentId, enabled, { action = "flag.toggled" } = {}) {
   const result = await withTransaction(async (client) => {
     await assertOwnedProject(client, ownerId, projectId);
 
@@ -195,7 +196,7 @@ export async function setFlagEnabled(ownerId, projectId, flagId, environmentId, 
     await recordAudit(client, {
       projectId,
       userId: ownerId,
-      action: "flag.toggled",
+      action,
       flagKey: current[0].key,
       environmentName: current[0].environment_name,
       before: { enabled: current[0].before_enabled },

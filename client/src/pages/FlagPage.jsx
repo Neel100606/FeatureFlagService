@@ -4,6 +4,8 @@ import { api } from '../api'
 import Shell from '../components/Shell'
 import ProjectTabs from '../components/ProjectTabs'
 import TargetingEditor from '../components/TargetingEditor'
+import SchedulesPanel from '../components/SchedulesPanel'
+import EvaluationsPanel from '../components/EvaluationsPanel'
 import { Toggle } from './FlagsPage'
 
 const inputClass =
@@ -74,6 +76,17 @@ export default function FlagPage() {
           f.id === flagId ? { ...f, states: { ...f.states, [envId]: previous } } : f
         ),
       }))
+    }
+  }
+
+  // Kill switch: turns the flag off in one environment now and cancels its pending "turn on" schedules.
+  async function killSwitch(envId) {
+    setError('')
+    try {
+      const res = await api(`/projects/${projectId}/flags/${flagId}/environments/${envId}/kill`, { method: 'POST' })
+      mergeState(envId, res.state)
+    } catch (err) {
+      setError(err.message)
     }
   }
 
@@ -158,7 +171,7 @@ export default function FlagPage() {
                   {state.enabled && (
                     <button
                       type="button"
-                      onClick={() => setEnabled(env.id, false)}
+                      onClick={() => killSwitch(env.id)}
                       className="rounded-md px-3 py-1.5 text-sm text-red-700 ring-1 ring-red-300 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950/40"
                     >
                       Kill switch
@@ -213,6 +226,31 @@ export default function FlagPage() {
           )}
         </div>
       </section>
+
+      {targetEnv && (
+        <section className="mt-8">
+          <h2 className="font-medium text-slate-900 dark:text-slate-100">Scheduled changes in {targetEnv.name}</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Turn this flag on or off at a set time. The change is recorded in the audit log as a scheduled change.
+          </p>
+          <div className="mt-3">
+            <SchedulesPanel
+              key={targetEnvId}
+              projectId={projectId}
+              flagId={flagId}
+              environment={targetEnv}
+            />
+          </div>
+
+          <h2 className="mt-8 font-medium text-slate-900 dark:text-slate-100">Checks in {targetEnv.name}</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            How often each variant was served in the last 24 hours. This is a count of checks, not of unique users.
+          </p>
+          <div className="mt-3">
+            <EvaluationsPanel key={`eval-${targetEnvId}`} projectId={projectId} flagKey={flag.key} environment={targetEnv} />
+          </div>
+        </section>
+      )}
 
       <section className="mt-8 rounded-xl bg-white p-5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
         <h2 className="font-medium text-slate-900 dark:text-slate-100">Details</h2>
