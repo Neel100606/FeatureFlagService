@@ -1,42 +1,43 @@
-import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './AuthContext'
+import AuthPage from './pages/AuthPage'
+import ProjectPage from './pages/ProjectPage'
+import ProjectsPage from './pages/ProjectsPage'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
-
-// Phase 0 placeholder: shows whether the server and its databases are reachable.
-function App() {
-  const [health, setHealth] = useState(null)
-  const [error, setError] = useState(null)
-
-  useEffect(() => {
-    fetch(`${API_URL}/health`)
-      .then((res) => res.json())
-      .then(setHealth)
-      .catch((err) => setError(err.message))
-  }, [])
-
-  return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
-        <h1 className="text-2xl font-semibold text-slate-900">Flagship</h1>
-        <p className="mt-1 text-sm text-slate-500">Feature-flag service. Phase 0 setup.</p>
-
-        <div className="mt-6 space-y-2 text-sm">
-          <Row label="API" value={error ? `unreachable: ${error}` : health ? health.status : 'checking...'} />
-          <Row label="PostgreSQL" value={health?.database ?? '...'} />
-          <Row label="Redis" value={health?.redis ?? '...'} />
-        </div>
-      </div>
-    </main>
-  )
+// Sends visitors who aren't logged in to /login. Waits for the session check first,
+// so a logged-in user doesn't flash the login page on refresh.
+function RequireAuth({ children }) {
+  const { user, ready } = useAuth()
+  if (!ready) return <p className="p-8 text-sm text-slate-500">Loading...</p>
+  if (!user) return <Navigate to="/login" replace />
+  return children
 }
 
-function Row({ label, value }) {
+export default function App() {
   return (
-    <div className="flex justify-between rounded-md bg-slate-50 px-3 py-2">
-      <span className="text-slate-600">{label}</span>
-      <span className="font-medium text-slate-900">{value}</span>
-    </div>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<AuthPage />} />
+          <Route
+            path="/"
+            element={
+              <RequireAuth>
+                <ProjectsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/projects/:projectId"
+            element={
+              <RequireAuth>
+                <ProjectPage />
+              </RequireAuth>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
-
-export default App

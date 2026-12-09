@@ -1,10 +1,15 @@
+import cookieParser from "cookie-parser";
 import express from "express";
 import { checkDatabase } from "./db.js";
 import { checkRedis } from "./redis.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import authRoutes from "./routes/auth.routes.js";
+import projectRoutes from "./routes/projects.routes.js";
 
 export const app = express();
 
 app.use(express.json());
+app.use(cookieParser());
 
 // Health check: confirms the server is up and can reach PostgreSQL and Redis.
 app.get("/health", async (req, res) => {
@@ -27,6 +32,12 @@ app.get("/health", async (req, res) => {
   res.status(result.status === "ok" ? 200 : 503).json(result);
 });
 
+app.use("/api/auth", authRoutes);
+app.use("/api/projects", projectRoutes);
+
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });
 });
+
+// Must be last so it catches errors from every route above.
+app.use(errorHandler);
