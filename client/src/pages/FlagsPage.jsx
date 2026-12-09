@@ -7,12 +7,14 @@ import ProjectTabs from '../components/ProjectTabs'
 const inputClass =
   'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
 
+const emptyForm = { key: '', name: '', description: '', kind: 'boolean', variants: '' }
+
 export default function FlagsPage() {
   const { projectId } = useParams()
   const [data, setData] = useState(null)
   const [envId, setEnvId] = useState(null)
   const [error, setError] = useState('')
-  const [form, setForm] = useState({ key: '', name: '', description: '' })
+  const [form, setForm] = useState(emptyForm)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function FlagsPage() {
       setData((prev) => ({
         ...prev,
         flags: prev.flags.map((f) =>
-          f.id === flag.id ? { ...f, states: { ...f.states, [envId]: res.state } } : f
+          f.id === flag.id ? { ...f, states: { ...f.states, [envId]: { ...f.states[envId], ...res.state } } } : f
         ),
       }))
     } catch (err) {
@@ -61,11 +63,28 @@ export default function FlagsPage() {
     setError('')
     setBusy(true)
     try {
-      const res = await api(`/projects/${projectId}/flags`, { method: 'POST', body: form })
-      // A new flag starts off in every environment.
-      const states = Object.fromEntries(data.environments.map((env) => [env.id, { enabled: false, version: 1 }]))
-      setData((prev) => ({ ...prev, flags: [...prev.flags, { ...res.flag, states }].sort((a, b) => a.key.localeCompare(b.key)) }))
-      setForm({ key: '', name: '', description: '' })
+      const body = {
+        key: form.key,
+        name: form.name,
+        description: form.description,
+        kind: form.kind,
+      }
+      if (form.kind === 'multivariate') {
+        body.variantKeys = form.variants.split(',').map((v) => v.trim()).filter(Boolean)
+      }
+      const res = await api(`/projects/${projectId}/flags`, { method: 'POST', body })
+      // A new flag starts off in every environment, with the default split from the server.
+      const states = Object.fromEntries(
+        data.environments.map((env) => [
+          env.id,
+          { enabled: false, version: 1, offVariant: res.flag.kind === 'boolean' ? 'off' : res.flag.variants[0].key, rules: [], fallthrough: res.flag.kind === 'boolean' ? { on: 100 } : { [res.flag.variants[0].key]: 100 } },
+        ])
+      )
+      setData((prev) => ({
+        ...prev,
+        flags: [...prev.flags, { ...res.flag, states }].sort((a, b) => a.key.localeCompare(b.key)),
+      }))
+      setForm(emptyForm)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -119,13 +138,13 @@ export default function FlagsPage() {
         </div>
       </div>
 
-      <form onSubmit={createFlag} className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_2fr_auto]">
+      <form onSubmit={createFlag} className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
         <input
           required
-          placeholder="key, for example new-checkout"
+          placeholder="key, e.g. new-checkout"
           value={form.key}
           onChange={(e) => setForm({ ...form, key: e.target.value })}
-          className={`${inputClass} font-mono`}
+          className={`${inputClass} font-mono lg:col-span-1`}
         />
         <input
           required
@@ -134,12 +153,40 @@ export default function FlagsPage() {
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           className={inputClass}
         />
-        <input
-          placeholder="Description (optional)"
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
+        <select
+          aria-label="Flag type"
+          value={form.kind}
+          onChange={(e) => setForm({ ...form, kind: e.target.value })}
           className={inputClass}
-        />
+        >
+          <option value="boolean">On or off</option>
+          <option value="multivariate">Multiple variants</option>
+        </select>
+        {form.kind === 'multivariate' ? (
+          <input
+            required
+            aria-label="Variants"
+            placeholder="variants, e.g. control, variant-a"
+            value={form.variants}
+            onChange={(e) => setForm({ ...form, variants: e.target.value })}
+            className={`${inputClass} font-mono`}
+          />
+        ) : (
+          <input
+            placeholder="Description (optional)"
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            className={inputClass}
+          />
+        )}
+        {form.kind === 'multivariate' && (
+          <input
+            placeholder="Description (optional)"
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            className={inputClass}
+          />
+        )}
         <button
           type="submit"
           disabled={busy}
@@ -170,7 +217,7 @@ export default function FlagsPage() {
                 <tr>
                   <th className="px-5 py-3 font-medium">Flag</th>
                   <th className="px-5 py-3 font-medium">On in</th>
-                  <th className="px-5 py-3 text-right font-medium">{env?.name} </th>
+                  <th className="px-5 py-3 text-right font-medium">{env?.name}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -186,7 +233,10 @@ export default function FlagsPage() {
                         >
                           {flag.name}
                         </Link>
-                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400">{flag.key}</p>
+                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                          {flag.key}
+                          {flag.kind === 'multivariate' && ' · multivariate'}
+                        </p>
                       </td>
                       <td className="px-5 py-3 text-slate-500 dark:text-slate-400">
                         {onIn.length ? onIn.join(', ') : 'Off everywhere'}

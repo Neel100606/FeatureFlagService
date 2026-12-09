@@ -6,6 +6,7 @@ import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/auth.routes.js";
 import projectRoutes from "./routes/projects.routes.js";
 import flagRoutes from "./routes/flags.routes.js";
+import segmentRoutes from "./routes/segments.routes.js";
 
 export const app = express();
 
@@ -36,6 +37,7 @@ app.get("/health", async (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/projects/:projectId", flagRoutes);
+app.use("/api/projects/:projectId", segmentRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });
