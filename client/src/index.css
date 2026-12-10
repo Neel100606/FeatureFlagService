@@ -1,4 +1,455 @@
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
 
 /* Dark mode follows the "dark" class on <html>, set by the theme toggle (not the OS setting alone). */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   Design tokens. Every colour in the UI comes from these variables, so the
+   light and dark themes only differ here. One accent colour; green, amber and
+   red appear only to carry meaning (on, warning, danger).
+   --------------------------------------------------------------------------- */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --subtle: #f1f2f5;
+  --line: #e4e6eb;
+  --line-strong: #d2d5dc;
+  --fg: #14161a;
+  --muted: #5b616e;
+  --faint: #8b919d;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --accent-soft-fg: #3a34b5;
+  --accent-ring: rgba(79, 70, 229, 0.22);
+
+  --on: #16a34a;
+  --ok-soft: #e7f6ed;
+  --ok-fg: #17753a;
+  --warn-soft: #fdf4df;
+  --warn-fg: #8a5a05;
+  --danger: #c4262e;
+  --danger-soft: #fdecec;
+  --danger-fg: #b02128;
+
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-lg: 0 12px 32px -12px rgba(16, 24, 40, 0.18);
+}
+
+.dark {
+  --bg: #0a0b0e;
+  --surface: #111317;
+  --subtle: #171a20;
+  --line: #22252d;
+  --line-strong: #323640;
+  --fg: #eceef2;
+  --muted: #98a0ad;
+  --faint: #687080;
+
+  --accent: #5d60ef;
+  --accent-hover: #6e71f5;
+  --accent-soft: rgba(99, 102, 241, 0.16);
+  --accent-soft-fg: #aab0ff;
+  --accent-ring: rgba(129, 140, 248, 0.32);
+
+  --on: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.13);
+  --ok-fg: #5be08f;
+  --warn-soft: rgba(245, 158, 11, 0.13);
+  --warn-fg: #f7b955;
+  --danger: #f0575f;
+  --danger-soft: rgba(240, 87, 95, 0.13);
+  --danger-fg: #ff8a90;
+
+  --shadow: none;
+  --shadow-lg: 0 16px 40px -16px rgba(0, 0, 0, 0.7);
+}
+
+/* Expose the tokens to Tailwind, so classes like bg-surface and text-muted work. */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --color-app: var(--bg);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-soft-fg);
+  --color-on: var(--on);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-fg: var(--ok-fg);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-fg: var(--warn-fg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-fg: var(--danger-fg);
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv11", "ss03";
+}
+
+::selection {
+  background: var(--accent-ring);
+}
+
+:where(a, button, input, select, textarea, [role="switch"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Components. Plain classes, so the pages stay readable.
+   --------------------------------------------------------------------------- */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.25rem;
+    padding: 0 0.875rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--subtle);
+  }
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .btn-sm {
+    height: 1.875rem;
+    padding: 0 0.625rem;
+    font-size: 0.8125rem;
+    border-radius: 0.4375rem;
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+  .btn-danger {
+    color: var(--danger-fg);
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+  }
+  .btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--muted);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--subtle);
+    color: var(--fg);
+  }
+  .btn-icon {
+    width: 2.25rem;
+    padding: 0;
+  }
+  .btn-icon.btn-sm {
+    width: 1.875rem;
+  }
+
+  .input,
+  .select,
+  .textarea {
+    width: 100%;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 0.875rem;
+    transition: border-color 0.12s, box-shadow 0.12s;
+  }
+  .input::placeholder,
+  .textarea::placeholder {
+    color: var(--faint);
+  }
+  .input:focus,
+  .select:focus,
+  .textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+  .input-sm,
+  .select.input-sm {
+    height: 1.875rem;
+    font-size: 0.8125rem;
+    padding: 0 0.5rem;
+    border-radius: 0.4375rem;
+  }
+  .textarea {
+    height: auto;
+    padding: 0.5rem 0.75rem;
+    line-height: 1.5;
+  }
+  .select {
+    appearance: none;
+    padding-right: 2rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b919d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 1rem;
+  }
+  .select.w-auto,
+  .input.w-auto {
+    width: auto;
+  }
+
+  .label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--fg);
+  }
+  .hint {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow);
+  }
+  .card-pad {
+    padding: 1.25rem;
+  }
+  .divided > * + * {
+    border-top: 1px solid var(--line);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    text-align: left;
+  }
+  .table th {
+    padding: 0.625rem 1rem;
+    background: var(--subtle);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .table td {
+    padding: 0.75rem 1rem;
+    vertical-align: middle;
+  }
+  .table tbody tr + tr td {
+    border-top: 1px solid var(--line);
+  }
+  .table tbody tr:hover td {
+    background: color-mix(in srgb, var(--subtle) 55%, transparent);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.0625rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--subtle);
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  .badge-accent {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent-soft-fg);
+  }
+  .badge-ok {
+    background: var(--ok-soft);
+    border-color: transparent;
+    color: var(--ok-fg);
+  }
+  .badge-warn {
+    background: var(--warn-soft);
+    border-color: transparent;
+    color: var(--warn-fg);
+  }
+  .badge-danger {
+    background: var(--danger-soft);
+    border-color: transparent;
+    color: var(--danger-fg);
+  }
+
+  .code {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    padding: 0.0625rem 0.375rem;
+    border-radius: 0.375rem;
+    background: var(--subtle);
+    border: 1px solid var(--line);
+    color: var(--fg);
+  }
+  .pre {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.65;
+    padding: 1rem 1.125rem;
+    border-radius: 0.625rem;
+    background: var(--subtle);
+    border: 1px solid var(--line);
+    color: var(--fg);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* Segmented control, used for the dev / staging / prod switches. */
+  .seg {
+    display: inline-flex;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border-radius: 0.625rem;
+    background: var(--subtle);
+    border: 1px solid var(--line);
+  }
+  .seg button {
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.4375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--muted);
+    text-transform: capitalize;
+    cursor: pointer;
+    transition: color 0.12s, background-color 0.12s;
+  }
+  .seg button:hover {
+    color: var(--fg);
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--line);
+  }
+
+  .alert {
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+  }
+  .alert-danger {
+    background: var(--danger-soft);
+    color: var(--danger-fg);
+  }
+  .alert-ok {
+    background: var(--ok-soft);
+    color: var(--ok-fg);
+  }
+  .alert-warn {
+    background: var(--warn-soft);
+    color: var(--warn-fg);
+  }
+
+  .skeleton {
+    border-radius: 0.5rem;
+    background: linear-gradient(90deg, var(--subtle) 25%, var(--line) 50%, var(--subtle) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+
+  .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.4375rem 0.625rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--muted);
+    transition: background-color 0.12s, color 0.12s;
+  }
+  .nav-link:hover {
+    background: var(--subtle);
+    color: var(--fg);
+  }
+  .nav-link.active {
+    background: var(--accent-soft);
+    color: var(--accent-soft-fg);
+  }
+
+  input[type="range"] {
+    accent-color: var(--accent);
+  }
+  input[type="checkbox"] {
+    accent-color: var(--accent);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

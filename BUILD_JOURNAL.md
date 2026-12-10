@@ -894,4 +894,77 @@ the same machine. These are floor numbers for this code, not a capacity claim.
 - **What does the load test prove, and what does it not?** It shows one process on one laptop sustaining about 2,000 requests
   per second with p95 under 6 ms. It doesn't show how the service behaves on several instances or under a real network.
 
+## Design refresh (dashboard visuals)
+
+### What it is
+
+Every feature already worked, but the dashboard looked unfinished: dark only, small cramped text, the same flat panel on every
+page, and a create-flag form made of five squeezed inputs. This pass changes how it looks and is laid out. It does not change
+what the API does, and no server code changed.
+
+### How it was decided
+
+Before changing anything I looked at the old screens and read current guidance on dashboard design. The points that shaped it:
+
+- Developer tools (Linear, Vercel, Stripe) use **one accent colour**, and use green, amber and red only to carry meaning.
+- Hierarchy comes from **type weight and spacing**, not from boxes around everything.
+- Tools used all day support light and dark themes, and keep tables dense with the main control (the toggle) inline.
+- Feature-flag tools show a flag list with an inline on/off switch per row, and keep configuration on a separate page.
+
+### What was built
+
+- **Design tokens** (`client/src/index.css`): every colour is a CSS variable with a light and a dark value, and Tailwind reads them
+  through `@theme inline`. Changing the look of the whole app means changing those variables. Inter is bundled with the app
+  (`@fontsource-variable/inter`), so it works offline and inside Docker.
+- **Component classes** in the same file: `.btn`, `.input`, `.select`, `.card`, `.table`, `.badge`, `.seg` (the segmented
+  dev / staging / prod switch), `.alert`, `.skeleton`. Pages use these names instead of repeating long class strings.
+- **UI kit** (`components/ui.jsx`): icons, page header, section, empty state, loading skeleton, toggle, copy button, segmented
+  control. These replaced about a dozen copies of the same markup.
+- **App shell** (`components/Shell.jsx`): a left sidebar replaces the top bar and the tab row. It shows the project's sections
+  while you are inside a project. On phones it becomes a top bar with a slide-in menu.
+- **Pages**: sign-in has a brand panel with a working preview toggle; projects are cards; the overview adds an install and usage
+  snippet with a copy button; the flag list has search and per-environment dots; the flag page splits into environment cards,
+  targeting, schedules, checks, details and a danger zone; the audit log has coloured action badges and a compact date;
+  monitoring has bars per variant and a chart.
+
+### Decisions
+
+- **Plain CSS variables, not a component library.** The app has about a dozen screens. A library would add a dependency and a
+  second styling system for little gain, and the tokens give the same theming.
+- **Colour means something.** The accent is used for actions and selection. Green means on or success, amber a warning, red
+  danger. The three environment dots (blue, amber, green) only identify the environment.
+- **No page-transition animation.** A first version faded pages in. In a background browser tab the fade never finished and the
+  page stayed dim, so it was removed. A dim page is worse than no animation.
+
+### Problems found and fixed
+
+- **Toggles pushed off screen on phones.** The Environments column made the table wider than the screen. The column is now hidden
+  on narrow screens, and small environment dots appear under each flag name instead.
+- **Audit table hid the Restore button.** Long dates and emails made the table scroll sideways. Dates are now compact, with
+  the full time on hover, and emails are truncated.
+- **Raw action names.** Segment entries showed `segment.created`. They now have readable labels.
+- **A single monitoring bar filled the whole chart.** Bars now have a maximum width.
+
+### Done when
+
+1. Every page uses the new look in light and dark (checked in the browser).
+2. The flag list, flag editor, audit log, monitoring, segments, sign-in and projects pages work at phone width (checked for the
+   flag list, the flag editor, the menu and sign-in).
+3. Lint shows the one known warning, the build passes, and the Docker image builds with the new font package.
+
+### Known gaps
+
+- The browser checks used one seeded project. Screens with long names, many flags or many audit entries were not stress tested.
+- Contrast was checked by eye and by choosing values, not with an automated checker.
+- There is no keyboard-shortcut or command-palette layer.
+
+### Interview answers
+
+- **How do you theme an app without a component library?** Define colours as CSS variables with a light and a dark set, expose
+  them to the utility framework, and write pages against the names. Switching theme only swaps the variable values.
+- **Why a sidebar?** A project has five sections. A sidebar keeps them in view and frees the page for content, and it
+  collapses to a menu on phones.
+- **What did you do for accessibility?** Buttons and inputs have visible focus rings, icon buttons have labels, the toggle is a
+  real `role="switch"`, form fields have labels, and motion respects the reduced-motion setting.
+
 <!-- Later phases are added below in the same format as Phase 0. -->

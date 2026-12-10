@@ -17,7 +17,13 @@ applyTheme(getTheme())
 // so a logged-in user doesn't flash the login page on refresh.
 function RequireAuth({ children }) {
   const { user, ready } = useAuth()
-  if (!ready) return <p className="p-8 text-sm text-slate-500 dark:text-slate-400">Loading...</p>
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-app" role="status" aria-label="Loading">
+        <div className="skeleton h-8 w-8 rounded-lg" />
+      </div>
+    )
+  }
   if (!user) return <Navigate to="/login" replace />
   return children
 }

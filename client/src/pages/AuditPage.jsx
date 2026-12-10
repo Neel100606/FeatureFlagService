@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { api } from '../api'
 import Shell from '../components/Shell'
-import ProjectTabs from '../components/ProjectTabs'
+import { EmptyState, EnvDot, ErrorNote, LoadingBlock, PageHeader } from '../components/ui'
 
 const ACTION_LABELS = {
   'flag.created': 'Created flag',
@@ -13,6 +13,21 @@ const ACTION_LABELS = {
   'flag.targeting_updated': 'Changed targeting',
   'flag.rolled_back': 'Rolled back',
   'flag.deleted': 'Deleted flag',
+  'segment.created': 'Created segment',
+  'segment.updated': 'Edited segment',
+  'segment.deleted': 'Deleted segment',
+}
+
+// Colour only hints at the kind of change: green for creation, red for the risky ones.
+const ACTION_BADGES = {
+  'flag.created': 'badge-ok',
+  'segment.created': 'badge-ok',
+  'flag.killed': 'badge-danger',
+  'flag.deleted': 'badge-danger',
+  'segment.deleted': 'badge-danger',
+  'flag.rolled_back': 'badge-warn',
+  'flag.scheduled': 'badge-accent',
+  'flag.targeting_updated': 'badge-accent',
 }
 
 // Only these actions store the full environment state, so only they can be restored.
@@ -60,11 +75,10 @@ function describeChange(entry) {
 
 export default function AuditPage() {
   const { projectId } = useParams()
-  const [project, setProject] = useState(null)
   const [entries, setEntries] = useState(null)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(null)
 
   const loadEntries = () =>
     api(`/projects/${projectId}/audit-log?limit=100`)
@@ -73,9 +87,6 @@ export default function AuditPage() {
 
   useEffect(() => {
     loadEntries()
-    api(`/projects/${projectId}`)
-      .then((res) => setProject(res.project))
-      .catch(() => {})
     // loadEntries only depends on projectId, so it's safe to leave out of the dependency list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
@@ -84,22 +95,30 @@ export default function AuditPage() {
     const when = new Date(entry.createdAt).toLocaleString()
     if (!window.confirm(`Restore ${entry.flagKey} in ${entry.environmentName} to how it was at ${when}? This replaces its current on/off state, targeting and default split.`)) return
     setBusyId(entry.id)
-    setNotice('')
+    setNotice(null)
     try {
       await api(`/projects/${projectId}/audit/${entry.id}/rollback`, { method: 'POST' })
-      setNotice(`Restored ${entry.flagKey} in ${entry.environmentName}.`)
+      setNotice({ ok: true, text: `Restored ${entry.flagKey} in ${entry.environmentName}.` })
       await loadEntries()
     } catch (err) {
-      setNotice(err.message)
+      setNotice({ ok: false, text: err.message })
     } finally {
       setBusyId(null)
     }
   }
 
+  const header = (
+    <PageHeader
+      title="Audit log"
+      description="Every flag change, with who made it and when. Restore puts an environment back to how it was at that moment."
+    />
+  )
+
   if (error) {
     return (
       <Shell>
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>
+        {header}
+        <ErrorNote>{error}</ErrorNote>
       </Shell>
     )
   }
@@ -107,66 +126,79 @@ export default function AuditPage() {
   if (!entries) {
     return (
       <Shell>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Loading...</p>
+        {header}
+        <LoadingBlock rows={5} height="3rem" />
       </Shell>
     )
   }
 
   return (
     <Shell>
-      <Link to={`/projects/${projectId}`} className="text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100">← Projects</Link>
-      <h1 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">{project?.name ?? 'Project'}</h1>
-      <ProjectTabs projectId={projectId} />
+      {header}
 
       {notice && (
-        <p role="status" className="mt-4 text-sm text-slate-700 dark:text-slate-300">{notice}</p>
+        <p role="status" className={`alert mb-4 ${notice.ok ? 'alert-ok' : 'alert-danger'}`}>
+          {notice.text}
+        </p>
       )}
 
-      <div className="mt-6">
-        {entries.length === 0 && (
-          <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-            <p className="font-medium text-slate-900 dark:text-slate-100">No changes yet</p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Every flag change appears here, with who made it and when.
-            </p>
-          </div>
-        )}
-
-        {entries.length > 0 && (
-          <div className="overflow-x-auto rounded-xl bg-white ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      {entries.length === 0 ? (
+        <EmptyState icon="clock" title="No changes yet">
+          Every flag change appears here, with who made it and when.
+        </EmptyState>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3 font-medium">When</th>
-                  <th className="px-4 py-3 font-medium">Who</th>
-                  <th className="px-4 py-3 font-medium">Action</th>
-                  <th className="px-4 py-3 font-medium">Flag</th>
-                  <th className="px-4 py-3 font-medium">Environment</th>
-                  <th className="px-4 py-3 font-medium">Change</th>
-                  <th className="px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>
+                  <th>When</th>
+                  <th>Who</th>
+                  <th>Action</th>
+                  <th>Flag</th>
+                  <th>Environment</th>
+                  <th>Change</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-500 dark:text-slate-400">
-                      {new Date(entry.createdAt).toLocaleString()}
+                    <td className="whitespace-nowrap text-muted" title={new Date(entry.createdAt).toLocaleString()}>
+                      {new Date(entry.createdAt).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
                     </td>
-                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{entry.userEmail ?? 'Deleted user'}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-900 dark:text-slate-100">
-                      {ACTION_LABELS[entry.action] ?? entry.action}
+                    <td className="max-w-[9rem] truncate text-muted" title={entry.userEmail ?? undefined}>
+                      {entry.userEmail ?? 'Deleted user'}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">{entry.flagKey}</td>
-                    <td className="px-4 py-3 capitalize text-slate-700 dark:text-slate-300">{entry.environmentName ?? '—'}</td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{describeChange(entry)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <td className="whitespace-nowrap">
+                      <span className={`badge ${ACTION_BADGES[entry.action] ?? ''}`}>
+                        {ACTION_LABELS[entry.action] ?? entry.action}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap">
+                      <span className="code">{entry.flagKey}</span>
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {entry.environmentName ? (
+                        <span className="inline-flex items-center gap-1.5 capitalize">
+                          <EnvDot name={entry.environmentName} />
+                          {entry.environmentName}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="min-w-[10rem] text-muted">{describeChange(entry)}</td>
+                    <td className="whitespace-nowrap text-right">
                       {canRestore(entry) && (
-                        <button
-                          type="button"
-                          onClick={() => restore(entry)}
-                          disabled={busyId !== null}
-                          className="rounded-md px-2 py-1 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800"
-                        >
+                        <button type="button" onClick={() => restore(entry)} disabled={busyId !== null} className="btn btn-sm">
                           {busyId === entry.id ? 'Restoring...' : 'Restore'}
                         </button>
                       )}
@@ -176,8 +208,8 @@ export default function AuditPage() {
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Shell>
   )
 }
