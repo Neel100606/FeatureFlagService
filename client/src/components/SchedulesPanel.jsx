@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
+import { ErrorNote, Icon } from './ui'
 
 // Local time as the value a datetime-local input expects, e.g. 2026-12-09T15:30.
 function toLocalInput(date) {
@@ -8,6 +9,7 @@ function toLocalInput(date) {
 }
 
 const STATUS_LABEL = { pending: 'Scheduled', done: 'Done', cancelled: 'Cancelled', failed: 'Failed' }
+const STATUS_BADGE = { pending: 'badge-accent', done: 'badge-ok', cancelled: '', failed: 'badge-danger' }
 
 // Scheduled changes for one flag in one environment: turn it on or off at a chosen time.
 export default function SchedulesPanel({ projectId, flagId, environment }) {
@@ -70,54 +72,60 @@ export default function SchedulesPanel({ projectId, flagId, environment }) {
     }
   }
 
-  const field =
-    'rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100'
-
   return (
-    <div className="space-y-4">
-      <form onSubmit={create} className="flex flex-wrap items-end gap-2">
-        <label className="text-sm">
-          <span className="block text-slate-600 dark:text-slate-400">Action</span>
-          <select aria-label="Scheduled action" value={action} onChange={(e) => setAction(e.target.value)} className={field}>
+    <div className="card">
+      <form onSubmit={create} className="flex flex-wrap items-end gap-3 p-5">
+        <div>
+          <label htmlFor="sched-action" className="label">
+            Action
+          </label>
+          <select id="sched-action" value={action} onChange={(e) => setAction(e.target.value)} className="select w-auto">
             <option value="true">Turn on</option>
             <option value="false">Turn off</option>
           </select>
-        </label>
-        <label className="text-sm">
-          <span className="block text-slate-600 dark:text-slate-400">At (your local time)</span>
+        </div>
+        <div>
+          <label htmlFor="sched-when" className="label">
+            At (your local time)
+          </label>
           <input
+            id="sched-when"
             type="datetime-local"
             required
-            aria-label="Run at"
             min={earliest}
             value={when}
             onChange={(e) => setWhen(e.target.value)}
-            className={field}
+            className="input w-auto"
           />
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !when}
-          className="rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
-        >
+        </div>
+        <button type="submit" disabled={busy || !when} className="btn btn-primary">
+          <Icon name="clock" size={15} />
           Schedule in {environment.name}
         </button>
       </form>
 
-      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && (
+        <div className="px-5 pb-4">
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+      )}
 
       {pending.length === 0 && recent.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">No scheduled changes in {environment.name}.</p>
+        <p className="border-t border-line px-5 py-5 text-center text-sm text-muted">
+          No scheduled changes in {environment.name}.
+        </p>
       )}
 
       {pending.length > 0 && (
-        <ul className="divide-y divide-slate-200 rounded-lg ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
+        <ul className="divided border-t border-line">
           {pending.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-              <span className="text-slate-900 dark:text-slate-100">
-                Turn {s.enabled ? 'on' : 'off'} at {new Date(s.runAt).toLocaleString()}
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="badge badge-accent">Scheduled</span>
+                <span className="font-medium text-fg">Turn {s.enabled ? 'on' : 'off'}</span>
+                <span className="text-muted">at {new Date(s.runAt).toLocaleString()}</span>
               </span>
-              <button type="button" onClick={() => cancel(s)} className="text-slate-600 hover:text-red-700 dark:text-slate-300 dark:hover:text-red-400">
+              <button type="button" onClick={() => cancel(s)} className="btn btn-ghost btn-sm hover:text-danger-fg">
                 Cancel
               </button>
             </li>
@@ -126,13 +134,16 @@ export default function SchedulesPanel({ projectId, flagId, environment }) {
       )}
 
       {recent.length > 0 && (
-        <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Recent</p>
-          <ul className="mt-1 space-y-1 text-sm text-slate-600 dark:text-slate-400">
+        <div className="border-t border-line px-5 py-4">
+          <p className="eyebrow">Recent</p>
+          <ul className="mt-2 space-y-2 text-sm">
             {recent.map((s) => (
-              <li key={s.id}>
-                {STATUS_LABEL[s.status]}: turn {s.enabled ? 'on' : 'off'} at {new Date(s.runAt).toLocaleString()}
-                {s.error ? ` (${s.error})` : ''}
+              <li key={s.id} className="flex flex-wrap items-center gap-2 text-muted">
+                <span className={`badge ${STATUS_BADGE[s.status]}`}>{STATUS_LABEL[s.status]}</span>
+                <span>
+                  turn {s.enabled ? 'on' : 'off'} at {new Date(s.runAt).toLocaleString()}
+                  {s.error ? ` (${s.error})` : ''}
+                </span>
               </li>
             ))}
           </ul>

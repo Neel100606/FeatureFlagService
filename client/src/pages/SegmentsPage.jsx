@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { api } from '../api'
 import Shell from '../components/Shell'
-import ProjectTabs from '../components/ProjectTabs'
 import ConditionsEditor from '../components/ConditionsEditor'
+import { EmptyState, ErrorNote, Icon, LoadingBlock, PageHeader } from '../components/ui'
 import { fromApi, newCondition, OPERATORS, toApi } from '../conditions'
-
-const inputClass =
-  'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
 
 // Plain-language summary of a stored condition, shown in the segment list.
 function describe(condition) {
@@ -17,19 +14,18 @@ function describe(condition) {
   return `${condition.attribute} ${op} ${value}`
 }
 
+const blankForm = () => ({ key: '', name: '', conditions: [newCondition('attribute')] })
+
 export default function SegmentsPage() {
   const { projectId } = useParams()
-  const [project, setProject] = useState(null)
   const [segments, setSegments] = useState(null)
   const [error, setError] = useState('')
-  const [form, setForm] = useState({ key: '', name: '', conditions: [newCondition('attribute')] })
+  const [form, setForm] = useState(blankForm)
+  const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState(null) // { id, name, conditions }
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    api(`/projects/${projectId}`)
-      .then((res) => setProject(res.project))
-      .catch(() => {})
     api(`/projects/${projectId}/segments`)
       .then((res) => setSegments(res.segments))
       .catch((err) => setError(err.message))
@@ -46,7 +42,8 @@ export default function SegmentsPage() {
         body: { key: form.key, name: form.name, conditions },
       })
       setSegments((prev) => [...prev, res.segment].sort((a, b) => a.key.localeCompare(b.key)))
-      setForm({ key: '', name: '', conditions: [newCondition('attribute')] })
+      setForm(blankForm())
+      setCreating(false)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -83,91 +80,135 @@ export default function SegmentsPage() {
     }
   }
 
-  const card = 'rounded-xl bg-white p-5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800'
+  const newButton = (
+    <button type="button" onClick={() => setCreating((v) => !v)} className="btn btn-primary">
+      <Icon name={creating ? 'x' : 'plus'} size={15} />
+      {creating ? 'Cancel' : 'New segment'}
+    </button>
+  )
 
   return (
     <Shell>
-      <Link to="/" className="text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100">← Projects</Link>
-      <h1 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">{project?.name ?? 'Project'}</h1>
-      <ProjectTabs projectId={projectId} />
+      <PageHeader
+        title="Segments"
+        description="A segment is a named group of users, such as beta testers. Flag rules can use segments by name, so you change the group once instead of every rule."
+        actions={newButton}
+      />
 
-      <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">
-        A segment is a named group of users, such as beta testers. Flag rules can use segments by name, so you change
-        the group once instead of every rule.
-      </p>
+      <ErrorNote>{error}</ErrorNote>
 
-      {error && (
-        <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{error}</p>
+      {creating && (
+        <form onSubmit={createSegment} className="card card-pad mb-6">
+          <h2 className="text-[15px] font-semibold">New segment</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="seg-key" className="label">
+                Key
+              </label>
+              <input
+                id="seg-key"
+                required
+                autoFocus
+                placeholder="beta-testers"
+                value={form.key}
+                onChange={(e) => setForm({ ...form, key: e.target.value })}
+                className="input font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="seg-name" className="label">
+                Name
+              </label>
+              <input
+                id="seg-name"
+                required
+                placeholder="Beta testers"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="input"
+              />
+            </div>
+          </div>
+          <p className="eyebrow mb-2 mt-5">Users who match all of these</p>
+          <ConditionsEditor
+            value={form.conditions}
+            onChange={(conditions) => setForm({ ...form, conditions })}
+            allowSegments={false}
+          />
+          <div className="mt-5 flex gap-2">
+            <button type="submit" disabled={busy} className="btn btn-primary">
+              Create segment
+            </button>
+            <button type="button" onClick={() => setCreating(false)} className="btn">
+              Cancel
+            </button>
+          </div>
+        </form>
       )}
 
-      <section className="mt-6 space-y-3">
-        {segments === null && <p className="text-sm text-slate-500 dark:text-slate-400">Loading...</p>}
-        {segments?.length === 0 && (
-          <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-            <p className="font-medium text-slate-900 dark:text-slate-100">No segments yet</p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Create one below, for example beta testers.</p>
-          </div>
-        )}
+      {segments === null && !error && <LoadingBlock rows={2} height="5rem" />}
 
+      {segments?.length === 0 && !creating && (
+        <EmptyState icon="users" title="No segments yet" action={newButton}>
+          Create one, for example beta testers, and reuse it across flag rules.
+        </EmptyState>
+      )}
+
+      <div className="space-y-3">
         {segments?.map((segment) => (
-          <div key={segment.id} className={card}>
+          <div key={segment.id} className="card card-pad">
             {editing?.id === segment.id ? (
               <div className="space-y-4">
-                <input
-                  aria-label="Segment name"
-                  value={editing.name}
-                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  className={`${inputClass} w-full`}
-                />
+                <div>
+                  <label htmlFor={`seg-edit-${segment.id}`} className="label">
+                    Name
+                  </label>
+                  <input
+                    id={`seg-edit-${segment.id}`}
+                    value={editing.name}
+                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                    className="input"
+                  />
+                </div>
                 <ConditionsEditor
                   value={editing.conditions}
                   onChange={(conditions) => setEditing({ ...editing, conditions })}
                   allowSegments={false}
                 />
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => saveEdit(segment)}
-                    className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
-                  >
+                  <button type="button" disabled={busy} onClick={() => saveEdit(segment)} className="btn btn-primary btn-sm">
                     Save
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditing(null)}
-                    className="rounded-md px-3 py-1.5 text-sm text-slate-700 ring-1 ring-slate-300 dark:text-slate-300 dark:ring-slate-700"
-                  >
+                  <button type="button" onClick={() => setEditing(null)} className="btn btn-sm">
                     Cancel
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-slate-100">{segment.name}</p>
-                  <p className="font-mono text-xs text-slate-500 dark:text-slate-400">{segment.key}</p>
-                  <ul className="mt-2 list-disc pl-5 text-sm text-slate-600 dark:text-slate-400">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-fg">{segment.name}</p>
+                    <span className="code">{segment.key}</span>
+                  </div>
+                  <ul className="mt-3 flex flex-wrap gap-2">
                     {segment.conditions.map((c, i) => (
-                      <li key={i}>{describe(c)}</li>
+                      <li key={i} className="badge text-[13px]">
+                        {describe(c)}
+                      </li>
                     ))}
                   </ul>
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setEditing({ id: segment.id, name: segment.name, conditions: segment.conditions.map(fromApi) })
-                    }
-                    className="rounded-md px-3 py-1.5 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800"
+                    onClick={() => setEditing({ id: segment.id, name: segment.name, conditions: segment.conditions.map(fromApi) })}
+                    className="btn btn-sm"
                   >
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => remove(segment)}
-                    className="rounded-md px-3 py-1.5 text-sm text-red-700 ring-1 ring-red-300 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950/40"
-                  >
+                  <button type="button" onClick={() => remove(segment)} className="btn btn-danger btn-sm">
+                    <Icon name="trash" size={13} />
                     Delete
                   </button>
                 </div>
@@ -175,41 +216,7 @@ export default function SegmentsPage() {
             )}
           </div>
         ))}
-      </section>
-
-      <section className={`${card} mt-8`}>
-        <h2 className="font-medium text-slate-900 dark:text-slate-100">New segment</h2>
-        <form onSubmit={createSegment} className="mt-4 space-y-4">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <input
-              required
-              placeholder="key, e.g. beta-testers"
-              value={form.key}
-              onChange={(e) => setForm({ ...form, key: e.target.value })}
-              className={`${inputClass} font-mono`}
-            />
-            <input
-              required
-              placeholder="Name, e.g. Beta testers"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className={inputClass}
-            />
-          </div>
-          <ConditionsEditor
-            value={form.conditions}
-            onChange={(conditions) => setForm({ ...form, conditions })}
-            allowSegments={false}
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
-          >
-            Create segment
-          </button>
-        </form>
-      </section>
+      </div>
     </Shell>
   )
 }

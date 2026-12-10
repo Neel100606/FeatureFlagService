@@ -2,7 +2,23 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { api } from '../api'
 import Shell from '../components/Shell'
-import ProjectTabs from '../components/ProjectTabs'
+import { CopyButton, EnvDot, ErrorNote, Icon, LoadingBlock, PageHeader, Section } from '../components/ui'
+
+const INSTALL = 'npm install flagship-feature-flags'
+
+function snippet(envName) {
+  return `import { FlagshipClient } from 'flagship-feature-flags'
+
+const flags = new FlagshipClient({
+  sdkKey: 'YOUR_${envName.toUpperCase()}_SDK_KEY',
+  baseUrl: 'https://your-flagship-api.example.com',
+})
+await flags.ready()
+
+if (flags.isEnabled('new-checkout', { userId: 'user-42' })) {
+  // show the new checkout
+}`
+}
 
 export default function ProjectPage() {
   const { projectId } = useParams()
@@ -11,7 +27,6 @@ export default function ProjectPage() {
   const [error, setError] = useState('')
   // Keys are shown once: right after creation (passed in router state) or after a rotation.
   const [revealedKeys, setRevealedKeys] = useState(location.state?.newKeys ?? null)
-  const [copiedId, setCopiedId] = useState(null)
 
   useEffect(() => {
     api(`/projects/${projectId}`)
@@ -36,17 +51,13 @@ export default function ProjectPage() {
     }
   }
 
-  async function copy(key) {
-    await navigator.clipboard.writeText(key.sdkKey)
-    setCopiedId(key.id)
-    setTimeout(() => setCopiedId(null), 1500)
-  }
-
   if (error && !data) {
     return (
       <Shell>
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>
-        <Link to="/" className="mt-4 inline-block text-sm underline dark:text-slate-300">Back to projects</Link>
+        <ErrorNote>{error}</ErrorNote>
+        <Link to="/" className="btn mt-4">
+          Back to projects
+        </Link>
       </Shell>
     )
   }
@@ -54,78 +65,85 @@ export default function ProjectPage() {
   if (!data) {
     return (
       <Shell>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Loading...</p>
+        <LoadingBlock />
       </Shell>
     )
   }
 
   return (
     <Shell>
-      <Link to="/" className="text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100">← Projects</Link>
-      <h1 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">{data.project.name}</h1>
-      <ProjectTabs projectId={projectId} />
+      <PageHeader
+        title={data.project.name}
+        description="Environments keep dev, staging and prod flag settings separate. Each has its own SDK key."
+        actions={
+          <Link to={`/projects/${projectId}/flags`} className="btn btn-primary">
+            <Icon name="flag" size={15} />
+            Manage flags
+          </Link>
+        }
+      />
 
       {revealedKeys && (
-        <section className="mt-6 rounded-xl bg-amber-50 p-5 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:ring-amber-900">
+        <section className="mb-8 rounded-xl border border-line p-5" style={{ background: 'var(--warn-soft)' }}>
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="font-medium text-amber-900 dark:text-amber-200">Copy your SDK key now</h2>
-              <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">
+              <h2 className="text-[15px] font-semibold text-warn-fg">Copy your SDK key now</h2>
+              <p className="mt-1 text-[13px] text-warn-fg">
                 This is the only time the full key is shown. Store it in your website's configuration.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setRevealedKeys(null)}
-              className="text-sm text-amber-900 underline dark:text-amber-200"
-            >
-              I've saved them
+            <button type="button" onClick={() => setRevealedKeys(null)} className="btn btn-sm">
+              I've saved {revealedKeys.length > 1 ? 'them' : 'it'}
             </button>
           </div>
           <ul className="mt-4 space-y-2">
             {revealedKeys.map((key) => (
-              <li key={key.id} className="flex items-center gap-3">
-                <span className="w-20 text-sm font-medium capitalize text-slate-700 dark:text-slate-300">{key.name}</span>
-                <code className="flex-1 overflow-x-auto rounded bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-amber-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-amber-900">
+              <li key={key.id} className="flex flex-wrap items-center gap-3">
+                <span className="flex w-20 items-center gap-2 text-[13px] font-medium capitalize text-fg">
+                  <EnvDot name={key.name} />
+                  {key.name}
+                </span>
+                <code className="min-w-0 flex-1 overflow-x-auto rounded-md border border-line bg-surface px-3 py-2 font-mono text-[13px] text-fg">
                   {key.sdkKey}
                 </code>
-                <button
-                  type="button"
-                  onClick={() => copy(key)}
-                  className="rounded-md bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700 dark:hover:bg-slate-800"
-                >
-                  {copiedId === key.id ? 'Copied' : 'Copy'}
-                </button>
+                <CopyButton text={key.sdkKey} />
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {error && (
-        <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">{error}</p>
-      )}
+      <ErrorNote>{error}</ErrorNote>
 
-      <section className="mt-8">
-        <h2 className="font-medium text-slate-900 dark:text-slate-100">Environments</h2>
-        <ul className="mt-3 divide-y divide-slate-200 rounded-xl bg-white ring-1 ring-slate-200 dark:divide-slate-800 dark:bg-slate-900 dark:ring-slate-800">
+      <Section title="Environments" description="Rotate a key if it leaks. The old key stops working immediately.">
+        <ul className="card divided">
           {data.environments.map((env) => (
-            <li key={env.id} className="flex items-center justify-between px-5 py-4">
-              <div>
-                <p className="font-medium capitalize text-slate-900 dark:text-slate-100">{env.name}</p>
-                <p className="mt-0.5 font-mono text-sm text-slate-500 dark:text-slate-400">{env.keyPrefix}…</p>
+            <li key={env.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div className="flex items-center gap-3">
+                <EnvDot name={env.name} />
+                <div>
+                  <p className="font-semibold capitalize text-fg">{env.name}</p>
+                  <p className="mt-0.5 font-mono text-[13px] text-muted">{env.keyPrefix}…</p>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => rotate(env)}
-                className="rounded-md px-3 py-1.5 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800"
-              >
+              <button type="button" onClick={() => rotate(env)} className="btn btn-sm">
+                <Icon name="rotate" size={14} />
                 Rotate key
               </button>
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
+
+      <Section title="Connect your app" description="Install the SDK, then use an environment's key. Flags are checked locally, so checks are instant.">
+        <div className="card card-pad space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <code className="code">{INSTALL}</code>
+            <CopyButton text={INSTALL} />
+          </div>
+          <pre className="pre">{snippet(data.environments[0]?.name ?? 'dev')}</pre>
+        </div>
+      </Section>
     </Shell>
   )
 }

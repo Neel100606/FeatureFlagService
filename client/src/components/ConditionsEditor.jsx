@@ -1,4 +1,5 @@
 import { isListOperator, newCondition, OPERATORS } from '../conditions'
+import { Icon } from './ui'
 
 // Edits a list of conditions. Each condition is either an attribute check or a segment check.
 export default function ConditionsEditor({ value, onChange, segmentKeys = [], allowSegments = true }) {
@@ -6,30 +7,26 @@ export default function ConditionsEditor({ value, onChange, segmentKeys = [], al
     onChange(value.map((c, i) => (i === index ? { ...c, ...patch } : c)))
   const remove = (index) => onChange(value.filter((_, i) => i !== index))
 
-  const field =
-    'rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100'
-
   return (
     <div className="space-y-2">
-      {value.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">No conditions yet.</p>
-      )}
+      {value.length === 0 && <p className="hint">No conditions yet.</p>}
       {value.map((c, index) => (
-        <div key={index} className="flex flex-wrap items-center gap-2 rounded-md bg-slate-50 p-2 dark:bg-slate-950">
+        <div key={index} className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-subtle p-2">
+          {index > 0 && <span className="badge">and</span>}
           {c.kind === 'segment' ? (
             <>
               <select
                 aria-label="Segment"
                 value={c.segment}
                 onChange={(e) => update(index, { segment: e.target.value })}
-                className={field}
+                className="select input-sm w-auto"
               >
                 <option value="">Choose a segment</option>
                 {segmentKeys.map((key) => (
                   <option key={key} value={key}>{key}</option>
                 ))}
               </select>
-              <label className="flex items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
+              <label className="flex items-center gap-1.5 text-[13px] text-muted">
                 <input
                   type="checkbox"
                   checked={c.negate}
@@ -45,13 +42,13 @@ export default function ConditionsEditor({ value, onChange, segmentKeys = [], al
                 placeholder="attribute, e.g. plan"
                 value={c.attribute}
                 onChange={(e) => update(index, { attribute: e.target.value })}
-                className={`${field} w-36 font-mono`}
+                className="input input-sm w-40 font-mono"
               />
               <select
                 aria-label="Operator"
                 value={c.operator}
                 onChange={(e) => update(index, { operator: e.target.value })}
-                className={field}
+                className="select input-sm w-auto"
               >
                 {OPERATORS.map((op) => (
                   <option key={op.value} value={op.value}>{op.label}</option>
@@ -62,33 +59,29 @@ export default function ConditionsEditor({ value, onChange, segmentKeys = [], al
                 placeholder={isListOperator(c.operator) ? 'a, b, c' : 'value'}
                 value={c.valueText}
                 onChange={(e) => update(index, { valueText: e.target.value })}
-                className={`${field} w-44`}
+                className="input input-sm w-44"
               />
             </>
           )}
           <button
             type="button"
             onClick={() => remove(index)}
-            className="ml-auto text-sm text-slate-500 hover:text-red-700 dark:text-slate-400 dark:hover:text-red-400"
+            className="btn btn-ghost btn-icon btn-sm ml-auto"
+            aria-label="Remove condition"
+            title="Remove condition"
           >
-            Remove
+            <Icon name="x" size={14} />
           </button>
         </div>
       ))}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => onChange([...value, newCondition('attribute')])}
-          className="rounded-md px-2 py-1 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800"
-        >
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button type="button" onClick={() => onChange([...value, newCondition('attribute')])} className="btn btn-sm">
+          <Icon name="plus" size={13} />
           Add attribute condition
         </button>
         {allowSegments && (
-          <button
-            type="button"
-            onClick={() => onChange([...value, newCondition('segment')])}
-            className="rounded-md px-2 py-1 text-sm text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800"
-          >
+          <button type="button" onClick={() => onChange([...value, newCondition('segment')])} className="btn btn-sm">
+            <Icon name="plus" size={13} />
             Add segment condition
           </button>
         )}

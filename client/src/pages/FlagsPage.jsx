@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
 import Shell from '../components/Shell'
-import ProjectTabs from '../components/ProjectTabs'
-
-const inputClass =
-  'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+import { EmptyState, EnvDot, ErrorNote, Icon, LoadingBlock, PageHeader, Segmented, Toggle } from '../components/ui'
 
 const emptyForm = { key: '', name: '', description: '', kind: 'boolean', variants: '' }
 
@@ -15,6 +12,8 @@ export default function FlagsPage() {
   const [envId, setEnvId] = useState(null)
   const [error, setError] = useState('')
   const [form, setForm] = useState(emptyForm)
+  const [creating, setCreating] = useState(false)
+  const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -85,6 +84,7 @@ export default function FlagsPage() {
         flags: [...prev.flags, { ...res.flag, states }].sort((a, b) => a.key.localeCompare(b.key)),
       }))
       setForm(emptyForm)
+      setCreating(false)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -95,7 +95,7 @@ export default function FlagsPage() {
   if (error && !data) {
     return (
       <Shell>
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>
+        <ErrorNote>{error}</ErrorNote>
       </Shell>
     )
   }
@@ -103,145 +103,206 @@ export default function FlagsPage() {
   if (!data) {
     return (
       <Shell>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Loading...</p>
+        <LoadingBlock rows={4} height="3.25rem" />
       </Shell>
     )
   }
 
   const env = data.environments.find((e) => e.id === envId)
+  const q = query.trim().toLowerCase()
+  const shown = q
+    ? data.flags.filter((f) => f.key.toLowerCase().includes(q) || f.name.toLowerCase().includes(q))
+    : data.flags
 
   return (
     <Shell>
-      <Link to="/" className="text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100">← Projects</Link>
-      <h1 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">{data.project.name}</h1>
-      <ProjectTabs projectId={projectId} />
-
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-medium text-slate-900 dark:text-slate-100">Flags</h2>
-        {/* Environment switch: the toggles below show this environment's state. */}
-        <div role="group" aria-label="Environment" className="inline-flex overflow-hidden rounded-md ring-1 ring-slate-300 dark:ring-slate-700">
-          {data.environments.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              aria-pressed={e.id === envId}
-              onClick={() => setEnvId(e.id)}
-              className={`px-3 py-1.5 text-sm capitalize ${
-                e.id === envId
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              {e.name}
+      <PageHeader
+        title="Flags"
+        description="Turn features on or off per environment. The switch applies to the environment selected here."
+        actions={
+          <>
+            {/* Environment switch: the toggles below show this environment's state. */}
+            <Segmented
+              label="Environment"
+              value={envId}
+              onChange={setEnvId}
+              options={data.environments.map((e) => ({ value: e.id, label: e.name }))}
+            />
+            <button type="button" onClick={() => setCreating((v) => !v)} className="btn btn-primary">
+              <Icon name={creating ? 'x' : 'plus'} size={15} />
+              {creating ? 'Cancel' : 'New flag'}
             </button>
-          ))}
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <form onSubmit={createFlag} className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-        <input
-          required
-          placeholder="key, e.g. new-checkout"
-          value={form.key}
-          onChange={(e) => setForm({ ...form, key: e.target.value })}
-          className={`${inputClass} font-mono lg:col-span-1`}
-        />
-        <input
-          required
-          placeholder="Name"
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          className={inputClass}
-        />
-        <select
-          aria-label="Flag type"
-          value={form.kind}
-          onChange={(e) => setForm({ ...form, kind: e.target.value })}
-          className={inputClass}
-        >
-          <option value="boolean">On or off</option>
-          <option value="multivariate">Multiple variants</option>
-        </select>
-        {form.kind === 'multivariate' ? (
-          <input
-            required
-            aria-label="Variants"
-            placeholder="variants, e.g. control, variant-a"
-            value={form.variants}
-            onChange={(e) => setForm({ ...form, variants: e.target.value })}
-            className={`${inputClass} font-mono`}
-          />
-        ) : (
-          <input
-            placeholder="Description (optional)"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            className={inputClass}
-          />
-        )}
-        {form.kind === 'multivariate' && (
-          <input
-            placeholder="Description (optional)"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            className={inputClass}
-          />
-        )}
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
-        >
-          New flag
-        </button>
-      </form>
-
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{error}</p>
+      {creating && (
+        <form onSubmit={createFlag} className="card card-pad mb-6">
+          <h2 className="text-[15px] font-semibold">Create a flag</h2>
+          <p className="hint mt-0.5">A new flag starts switched off in every environment.</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="flag-key" className="label">
+                Key
+              </label>
+              <input
+                id="flag-key"
+                required
+                autoFocus
+                placeholder="new-checkout"
+                value={form.key}
+                onChange={(e) => setForm({ ...form, key: e.target.value })}
+                className="input font-mono"
+              />
+              <p className="hint mt-1">Lowercase letters, numbers and dashes. Your code uses this, so it can't change later.</p>
+            </div>
+            <div>
+              <label htmlFor="flag-name" className="label">
+                Name
+              </label>
+              <input
+                id="flag-name"
+                required
+                placeholder="New checkout"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="input"
+              />
+            </div>
+            <div>
+              <label htmlFor="flag-kind" className="label">
+                Type
+              </label>
+              <select
+                id="flag-kind"
+                value={form.kind}
+                onChange={(e) => setForm({ ...form, kind: e.target.value })}
+                className="select"
+              >
+                <option value="boolean">On or off</option>
+                <option value="multivariate">Multiple variants</option>
+              </select>
+            </div>
+            {form.kind === 'multivariate' ? (
+              <div>
+                <label htmlFor="flag-variants" className="label">
+                  Variants
+                </label>
+                <input
+                  id="flag-variants"
+                  required
+                  placeholder="control, variant-a, variant-b"
+                  value={form.variants}
+                  onChange={(e) => setForm({ ...form, variants: e.target.value })}
+                  className="input font-mono"
+                />
+                <p className="hint mt-1">Separate with commas. At least two.</p>
+              </div>
+            ) : (
+              <div className="hidden sm:block" />
+            )}
+            <div className="sm:col-span-2">
+              <label htmlFor="flag-desc" className="label">
+                Description <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <input
+                id="flag-desc"
+                placeholder="What does this flag control?"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="input"
+              />
+            </div>
+          </div>
+          <div className="mt-5 flex gap-2">
+            <button type="submit" disabled={busy} className="btn btn-primary">
+              {busy ? 'Creating...' : 'Create flag'}
+            </button>
+            <button type="button" onClick={() => setCreating(false)} className="btn">
+              Cancel
+            </button>
+          </div>
+        </form>
       )}
 
-      <div className="mt-6">
-        {data.flags.length === 0 && (
-          <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-            <p className="font-medium text-slate-900 dark:text-slate-100">No flags yet</p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Create a flag above, then turn it on in one environment at a time.
-            </p>
-          </div>
-        )}
+      <ErrorNote>{error}</ErrorNote>
 
-        {data.flags.length > 0 && (
-          <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      {data.flags.length === 0 ? (
+        <EmptyState
+          title="No flags yet"
+          action={
+            <button type="button" onClick={() => setCreating(true)} className="btn btn-primary">
+              <Icon name="plus" size={15} />
+              Create your first flag
+            </button>
+          }
+        >
+          Create a flag, then turn it on in one environment at a time.
+        </EmptyState>
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <div className="relative w-full max-w-xs">
+              <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
+              <input
+                type="search"
+                aria-label="Search flags"
+                placeholder="Search flags"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="input input-sm"
+                style={{ paddingLeft: '2rem' }}
+              />
+            </div>
+            <span className="text-[13px] text-muted">
+              {shown.length} of {data.flags.length} flag{data.flags.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
                 <tr>
-                  <th className="px-5 py-3 font-medium">Flag</th>
-                  <th className="px-5 py-3 font-medium">On in</th>
-                  <th className="px-5 py-3 text-right font-medium">{env?.name}</th>
+                  <th>Flag</th>
+                  <th className="hidden sm:table-cell">Environments</th>
+                  <th className="text-right">
+                    <span className="capitalize">{env?.name}</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {data.flags.map((flag) => {
+              <tbody>
+                {shown.map((flag) => {
                   const state = flag.states[envId] ?? { enabled: false }
-                  const onIn = data.environments.filter((e) => flag.states[e.id]?.enabled).map((e) => e.name)
                   return (
                     <tr key={flag.id}>
-                      <td className="px-5 py-3">
-                        <Link
-                          to={`/projects/${projectId}/flags/${flag.id}`}
-                          className="font-medium text-slate-900 hover:underline dark:text-slate-100"
-                        >
+                      <td>
+                        <Link to={`/projects/${projectId}/flags/${flag.id}`} className="font-semibold text-fg hover:text-accent-fg">
                           {flag.name}
                         </Link>
-                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                          {flag.key}
-                          {flag.kind === 'multivariate' && ' · multivariate'}
-                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs text-muted">{flag.key}</span>
+                          {flag.kind === 'multivariate' && <span className="badge badge-accent">multivariate</span>}
+                        </div>
+                        {/* Narrow screens: the Environments column is hidden, so show compact dots here. */}
+                        <div className="mt-1.5 flex items-center gap-1.5 sm:hidden">
+                          {data.environments.map((e) => (
+                            <EnvDot key={e.id} name={e.name} on={Boolean(flag.states[e.id]?.enabled)} />
+                          ))}
+                        </div>
                       </td>
-                      <td className="px-5 py-3 text-slate-500 dark:text-slate-400">
-                        {onIn.length ? onIn.join(', ') : 'Off everywhere'}
+                      <td className="hidden sm:table-cell">
+                        <div className="flex items-center gap-3" aria-label="Environments where this flag is on">
+                          {data.environments.map((e) => {
+                            const on = Boolean(flag.states[e.id]?.enabled)
+                            return (
+                              <span key={e.id} className={`inline-flex items-center gap-1.5 text-xs capitalize ${on ? 'text-fg' : 'text-faint'}`}>
+                                <EnvDot name={e.name} on={on} />
+                                {e.name}
+                              </span>
+                            )
+                          })}
+                        </div>
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="text-right">
                         <Toggle
                           checked={state.enabled}
                           label={`${flag.name} in ${env?.name}`}
@@ -251,32 +312,18 @@ export default function FlagsPage() {
                     </tr>
                   )
                 })}
+                {shown.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="!py-10 text-center text-muted">
+                      No flags match "{query}".
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Shell>
-  )
-}
-
-export function Toggle({ checked, label, onChange }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-        checked ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
-      }`}
-    >
-      <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-          checked ? 'translate-x-4' : 'translate-x-0.5'
-        }`}
-      />
-    </button>
   )
 }

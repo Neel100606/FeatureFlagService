@@ -1,3 +1,6 @@
+// Bar colours for the variants, in order. Only used to tell variants apart in the split bar.
+const SWATCHES = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316', '#64748b', '#84cc16']
+
 // Edits a percentage split across variants. For two variants the second balances to 100 automatically,
 // so a boolean flag is one slider: "percent on".
 export default function SplitEditor({ variants, weights, onChange }) {
@@ -15,33 +18,52 @@ export default function SplitEditor({ variants, weights, onChange }) {
   }
 
   return (
-    <div className="space-y-2">
-      {variants.map((v) => (
-        <div key={v.key} className="flex items-center gap-3">
-          <span className="w-32 truncate font-mono text-sm text-slate-700 dark:text-slate-300">{v.key}</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={Number(weights[v.key]) || 0}
-            aria-label={`${v.key} percent`}
-            onChange={(e) => setWeight(v.key, e.target.value)}
-            className="flex-1 accent-slate-900 dark:accent-slate-100"
+    <div className="space-y-3">
+      {/* The whole split at a glance. */}
+      <div className="flex h-2 overflow-hidden rounded-full bg-subtle" role="img" aria-label="Split between variants">
+        {variants.map((v, i) => (
+          <div
+            key={v.key}
+            title={`${v.key}: ${Number(weights[v.key]) || 0}%`}
+            style={{ width: `${Number(weights[v.key]) || 0}%`, background: SWATCHES[i % SWATCHES.length] }}
           />
-          <input
-            type="number"
-            min={0}
-            max={100}
-            aria-label={`${v.key} weight`}
-            value={Number(weights[v.key]) || 0}
-            onChange={(e) => setWeight(v.key, e.target.value)}
-            className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-          />
-          <span className="text-sm text-slate-500 dark:text-slate-400">%</span>
-        </div>
-      ))}
-      <p className={`text-sm ${total === 100 ? 'text-slate-500 dark:text-slate-400' : 'text-red-700 dark:text-red-400'}`}>
+        ))}
+      </div>
+
+      <div className="space-y-2">
+        {variants.map((v, i) => (
+          <div key={v.key} className="flex items-center gap-3">
+            <span className="flex w-36 items-center gap-2 truncate font-mono text-[13px] text-fg">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: SWATCHES[i % SWATCHES.length] }} />
+              <span className="truncate">{v.key}</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={Number(weights[v.key]) || 0}
+              aria-label={`${v.key} percent`}
+              onChange={(e) => setWeight(v.key, e.target.value)}
+              className="min-w-0 flex-1"
+            />
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={0}
+                max={100}
+                aria-label={`${v.key} weight`}
+                value={Number(weights[v.key]) || 0}
+                onChange={(e) => setWeight(v.key, e.target.value)}
+                className="input input-sm w-16 text-right tabular-nums"
+              />
+              <span className="text-[13px] text-muted">%</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <p className={`text-[13px] ${total === 100 ? 'text-muted' : 'font-medium text-danger-fg'}`}>
         Total: {total}%{total === 100 ? '' : ' (must be 100%)'}
       </p>
     </div>
