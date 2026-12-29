@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520" font-family="Segoe UI, Inter, system-ui, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowAccent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4f46e5"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="520" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="500" y="30" text-anchor="middle" font-size="18" font-weight="600" fill="#0f172a">Flagship: how the pieces fit</text>
+
+  <!-- Client side -->
+  <g filter="url(#shadow)">
+    <rect x="60" y="60" width="240" height="90" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  </g>
+  <text x="180" y="95" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Dashboard</text>
+  <text x="180" y="117" text-anchor="middle" font-size="13" fill="#64748b">React, you manage flags</text>
+  <text x="180" y="136" text-anchor="middle" font-size="12" fill="#94a3b8">the way you use it</text>
+
+  <g filter="url(#shadow)">
+    <rect x="60" y="380" width="240" height="100" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  </g>
+  <text x="180" y="415" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Your app + SDK</text>
+  <text x="180" y="437" text-anchor="middle" font-size="13" fill="#64748b">checks flags locally</text>
+  <text x="180" y="457" text-anchor="middle" font-size="12" fill="#94a3b8">flagship-feature-flags</text>
+
+  <!-- API -->
+  <g filter="url(#shadow)">
+    <rect x="380" y="200" width="240" height="110" rx="14" fill="#4f46e5"/>
+  </g>
+  <text x="500" y="240" text-anchor="middle" font-size="18" font-weight="600" fill="#ffffff">API</text>
+  <text x="500" y="263" text-anchor="middle" font-size="13" fill="#e0e7ff">Express 5</text>
+  <text x="500" y="284" text-anchor="middle" font-size="12" fill="#c7d2fe">auth, flags, rules, audit</text>
+  <text x="500" y="300" text-anchor="middle" font-size="12" fill="#c7d2fe">Socket.IO live updates</text>
+
+  <!-- PostgreSQL -->
+  <g filter="url(#shadow)">
+    <rect x="700" y="60" width="240" height="90" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  </g>
+  <text x="820" y="95" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">PostgreSQL</text>
+  <text x="820" y="117" text-anchor="middle" font-size="13" fill="#64748b">source of truth</text>
+  <text x="820" y="136" text-anchor="middle" font-size="12" fill="#94a3b8">users, flags, rules, audit</text>
+
+  <!-- Redis -->
+  <g filter="url(#shadow)">
+    <rect x="380" y="380" width="240" height="100" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  </g>
+  <text x="500" y="415" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Redis</text>
+  <text x="500" y="437" text-anchor="middle" font-size="13" fill="#64748b">fast, temporary</text>
+  <text x="500" y="457" text-anchor="middle" font-size="12" fill="#94a3b8">cache, live counts, rate limits</text>
+
+  <!-- Worker -->
+  <g filter="url(#shadow)">
+    <rect x="700" y="380" width="240" height="100" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  </g>
+  <text x="820" y="415" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Worker (BullMQ)</text>
+  <text x="820" y="437" text-anchor="middle" font-size="13" fill="#64748b">separate process</text>
+  <text x="820" y="457" text-anchor="middle" font-size="12" fill="#94a3b8">scheduled changes, saving counts</text>
+
+  <!-- Dashboard -> API -->
+  <path d="M300,105 C350,105 350,220 380,235" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="318" y="165" font-size="12" fill="#475569">JSON + cookie</text>
+
+  <!-- SDK <-> API -->
+  <path d="M300,400 C345,400 345,300 380,290" fill="none" stroke="#4f46e5" stroke-width="2" marker-end="url(#arrowAccent)" marker-start="url(#arrowAccent)"/>
+  <text x="304" y="345" font-size="12" fill="#3730a3">rules, counts</text>
+  <text x="304" y="361" font-size="12" fill="#3730a3">live updates</text>
+
+  <!-- API -> PostgreSQL -->
+  <path d="M620,232 L700,118" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="636" y="170" font-size="12" fill="#475569">SQL</text>
+
+  <!-- API <-> Redis -->
+  <path d="M500,380 L500,312" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="512" y="350" font-size="12" fill="#475569">cache, pub/sub</text>
+
+  <!-- Worker -> PostgreSQL -->
+  <path d="M820,380 L820,152" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="832" y="270" font-size="12" fill="#475569">apply schedules,</text>
+  <text x="832" y="286" font-size="12" fill="#475569">save counts</text>
+
+  <!-- Worker <-> Redis -->
+  <path d="M700,430 L620,430" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="630" y="422" font-size="11" fill="#475569">job queue</text>
+
+  <!-- Legend -->
+  <text x="60" y="505" font-size="12" fill="#64748b">Purple = the core service. Arrows show who talks to whom. Redis holds nothing permanent.</text>
+</svg>
